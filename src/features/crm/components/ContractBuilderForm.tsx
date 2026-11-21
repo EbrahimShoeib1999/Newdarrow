@@ -34,11 +34,11 @@ import {
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { apiClient } from "@/lib/api-client";
+import type { ApiResponse } from "@/types/api.types";
 import { selectFieldProps } from "@/components/shared/select-field";
 import { useCompanyProfile } from "@/features/companies/hooks/use-company-profile";
 import { useCompany } from "@/features/companies/context/company-context";
-import { useAuthStore } from "@/stores/auth.store";
-import { TaskService } from "@/features/tasks/api/tasks.service";
 import { useAllUsers } from "@/features/users/hooks/use-users";
 import { localizedName } from "@/lib/localized-name";
 import { useContactsQuery } from "../hooks/use-contacts";
@@ -313,7 +313,6 @@ export function ContractBuilderForm() {
 
   const navigate = useNavigate();
   const { companyId } = useCompany();
-  const { user } = useAuthStore();
   const { data: assigneeOptions = [] } = useAllUsers();
   const [convertingTasks, setConvertingTasks] = useState(false);
 
@@ -633,143 +632,78 @@ export function ContractBuilderForm() {
       return;
     }
 
-    const actor = {
-      userId: user?.id || "system",
-      userName: user?.name || "مدير النظام",
-    };
-
-    const createdIds: string[] = [...(form.createdTaskIds || [])];
-    let updatedServices = [...currentServices];
-    let convertedCount = 0;
-    let hasError = false;
-
     try {
-      for (const service of pendingServices) {
-        // Single accountability: the chosen responsible person becomes the
-        // canonical assignee on the main task (subtasks inherit it). No
-        // silent fallback to the logged-in user — unset stays unassigned.
-        const responsibleId = service.responsibleUserId?.trim() || undefined;
-        // 1. Create main department task
-        const mainTitle = `${service.name} — ${form.client.name || form.title}`;
-        const mainDesc = [
-          `📌 مهمة رئيسية مرحلة من العقد رقم: ${form.contractNumber}`,
-          `معرف العقد: ${targetContractId}`,
-          `العميل: ${form.client.name || "غير محدد"}`,
-          `القسم المختص: ${service.department}`,
-          `المسؤول عن التنفيذ: ${responsibleName(responsibleId) ?? "غير مُسند بعد"}`,
-          service.description ? `التفاصيل: ${service.description}` : "",
-          `المدة المقدرة: ${service.durationDays || 7} أيام (${service.estimatedHours || 0} ساعة)`,
-        ]
-          .filter(Boolean)
-          .join("\n");
+      const res = await apiClient.post<
+        ApiResponse<{
+          success: boolean;
+          message: string;
+          alreadyConverted: boolean;
+          createdCount: number;
+          tasks: any[];
+        }>
+      >("/tasks/convert-contract", {
+        contractId: targetContractId,
+      });
 
-        const mainRes = await TaskService.createTask(
-          companyId,
-          {
-            title: mainTitle,
-            description: mainDesc,
-            status: "todo",
-            priority: "high",
-            type: "task",
-            department: service.department,
-            estimatedHours: service.estimatedHours || 0,
-            contractId: targetContractId,
-            dealId: form.dealId || undefined,
-            serviceItemId: service.id,
-            contactId: form.contactId || undefined,
-            assigneeId: responsibleId,
-          },
-          actor
-        );
+      const conversionResult = res.data?.data || (res.data as any);
 
-        const mainTaskId = mainRes.data.id;
-        createdIds.push(mainTaskId);
-
-        // 2. Create child subtasks with sequenceOrder
-        const sortedSubtasks = [...(service.subtasks || [])].sort(
-          (a, b) => (a.sequenceOrder || 0) - (b.sequenceOrder || 0)
-        );
-
-        for (let idx = 0; idx < sortedSubtasks.length; idx++) {
-          const sub = sortedSubtasks[idx];
-          const seqNum = sub.sequenceOrder || idx + 1;
-          const subRes = await TaskService.createTask(
-            companyId,
-            {
-              title: sub.title,
-              description: `مهمة فرعية مرحلة من بند: ${service.name}\nالتسلسل التنفيذي: #${seqNum}\nالقسم: ${service.department}\nالعقد: ${targetContractId}`,
-              status: "todo",
-              priority: "medium",
-              type: "subtask",
-              parentId: mainTaskId,
-              department: service.department,
-              sequenceOrder: seqNum,
-              estimatedHours: sub.estimatedHours || 0,
-              contractId: targetContractId,
-              dealId: form.dealId || undefined,
-              serviceItemId: service.id,
-              contactId: form.contactId || undefined,
-              assigneeId: responsibleId,
-            },
-            actor
-          );
-          createdIds.push(subRes.data.id);
-        }
-
-        updatedServices = updatedServices.map((s) =>
-          s.id === service.id
-            ? { ...s, isConverted: true, convertedTaskId: mainTaskId }
-            : s
-        );
-        convertedCount++;
+      if (conversionResult.alreadyConverted) {
+        toast.info("جميع الخدمات المحددة تم ترحيلها إلى مهام بالفعل مسبقاً");
+        setConvertingTasks(false);
+        return;
       }
-    } catch (err) {
-      hasError = true;
-      console.error("Failed to convert services to tasks:", err);
-    } finally {
+
+      // Update local form state with converted flags
+      const newlyCreatedMainTasks = conversionResult.tasks || [];
+      const newlyCreatedTaskMap = new Map<string, string>();
+      newlyCreatedMainTasks.forEach((t: any) => {
+        if (t.serviceItemId) {
+          newlyCreatedTaskMap.set(t.serviceItemId, t.id);
+        }
+      });
+
+      const updatedServices = currentServices.map((s) => {
+        const taskId = newlyCreatedTaskMap.get(s.id);
+        if (taskId) {
+          return { ...s, isConverted: true, convertedTaskId: taskId };
+        }
+        return s;
+      });
+
       const allSelectedNowConverted = updatedServices
         .filter((s) => s.selected)
         .every((s) => s.isConverted && s.convertedTaskId);
 
-      const uniqueTaskIds = Array.from(new Set(createdIds));
-      const updatedDraft: ContractFormDraft = {
-        ...form,
+      const allTaskIds = [
+        ...(form.createdTaskIds || []),
+        ...newlyCreatedMainTasks.map((t: any) => t.id),
+      ];
+
+      setForm((prev) => ({
+        ...prev,
         services: updatedServices,
         convertedToTasks: allSelectedNowConverted,
-        createdTaskIds: uniqueTaskIds,
-      };
-      setForm(updatedDraft);
+        createdTaskIds: Array.from(new Set(allTaskIds)),
+      }));
 
-      if (targetContractId) {
-        try {
-          await updateMutation.mutateAsync({
-            id: targetContractId,
-            data: {
-              form: updatedDraft,
-              convertedToTasks: allSelectedNowConverted,
-              createdTaskIds: uniqueTaskIds,
-            },
-          });
-        } catch (saveErr) {
-          console.error("Failed to update contract document with created tasks:", saveErr);
-        }
-      }
+      // Invalidate queries so that contracts cache is refreshed
+      await updateMutation.mutateAsync({
+        id: targetContractId,
+        data: {},
+      }).catch(() => {});
 
+      toast.success(
+        `تم ترحيل الخدمات بنجاح وإنشاء ${conversionResult.createdCount} مهمة رئيسية وفرعية متسلسلة وربطها بالعقد!`
+      );
+    } catch (err: any) {
+      console.error("Failed to convert services to tasks:", err);
+      const errMsg =
+        err?.response?.data?.message ||
+        err?.message ||
+        "حدث خطأ أثناء ترحيل المهام للأقسام. يرجى مراجعة الاتصال وإعادة المحاولة.";
+      toast.error(typeof errMsg === "string" ? errMsg : JSON.stringify(errMsg));
+    } finally {
       setConvertingTasks(false);
-
-      if (hasError) {
-        if (convertedCount > 0) {
-          toast.error(
-            `حدث خطأ أثناء ترحيل المهام للأقسام. تم ترحيل ${convertedCount} خدمة بنجاح قبل حدوث الخطأ. يمكنك إعادة المحاولة لاستكمال باقي الخدمات دون تكرار.`
-          );
-        } else {
-          toast.error("حدث خطأ أثناء ترحيل المهام للأقسام. يرجى مراجعة الاتصال وإعادة المحاولة.");
-        }
-      } else {
-        toast.success(
-          `تم ترحيل ${convertedCount} خدمات بنجاح وإنشاء ${createdIds.length} مهمة رئيسية وفرعية متسلسلة وربطها بالعقد!`
-        );
-      }
     }
   };
 
