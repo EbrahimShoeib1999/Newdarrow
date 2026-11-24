@@ -40,7 +40,8 @@ const REPORT_TYPES: Record<string, { ar: string; en: string }> = {
 };
 
 export default function PublicClientReportPage() {
-  const { companyId, reportId } = useParams<{ companyId: string; reportId: string }>();
+  // Gate A / F-08 & F-22: access is by secure public token only.
+  const { token } = useParams<{ token: string }>();
   const { i18n } = useTranslation();
   const isAr = i18n.language === "ar";
 
@@ -50,7 +51,7 @@ export default function PublicClientReportPage() {
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
-    if (!companyId || !reportId) {
+    if (!token) {
       setError(isAr ? "رابط التقرير غير مكتمل" : "Invalid report link");
       setLoading(false);
       return;
@@ -59,7 +60,7 @@ export default function PublicClientReportPage() {
     const fetchPublicReport = async () => {
       try {
         const res = await apiClient.get<{ data: ClientReport }>(
-          `/crm/public/client-reports/view/${companyId}/${reportId}`
+          `/crm/public/client-reports/${token}`
         );
         const data = res.data?.data;
         if (!data) {
@@ -78,7 +79,7 @@ export default function PublicClientReportPage() {
     };
 
     fetchPublicReport();
-  }, [companyId, reportId, isAr]);
+  }, [token, isAr]);
 
   const handlePrint = () => {
     const el = document.getElementById("public-printable-sheet");

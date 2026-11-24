@@ -226,7 +226,10 @@ export const router = createBrowserRouter([
         element: <PublicInvoicePdfPage />,
       },
       {
-        path: "public/report/:companyId/:reportId",
+        // Gate A / F-08 & F-22: public reports are accessed by secure public
+        // token only. The legacy tokenless /public/report/:companyId/:reportId
+        // path was removed together with its backend endpoint.
+        path: "public/report/:token",
         element: <PublicClientReportPage />,
       },
       {

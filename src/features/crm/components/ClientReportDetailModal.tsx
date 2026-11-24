@@ -22,6 +22,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { useApproveClientReportMutation } from "../hooks/use-client-reports";
+import { ClientReportsService } from "../api/client-reports.service";
 import type { ClientReport } from "../types/client-reports.types";
 
 interface ClientReportDetailModalProps {
@@ -149,16 +150,38 @@ export function ClientReportDetailModal({
     await approveMutation.mutateAsync(report.id);
   };
 
-  const handleCopyLink = () => {
-    const publicUrl = `${window.location.origin}/public/report/${report.companyId}/${report.id}`;
-    if (navigator.clipboard) {
-      navigator.clipboard.writeText(publicUrl);
-      toast.success(isAr ? "تم نسخ رابط التقرير المباشر للحافظة بنجاح" : "Report public link copied to clipboard");
+  // Gate A / F-08 & F-22: public links are tokenized. Obtain a secure public
+  // token from the backend (existing share endpoint) instead of exposing a
+  // tokenless companyId/reportId URL.
+  const getSecurePublicUrl = async (): Promise<string | null> => {
+    try {
+      const res = await ClientReportsService.generateShareLink(report.companyId, report.id);
+      const token = res.data?.token;
+      if (!token) return null;
+      return `${window.location.origin}/public/report/${token}`;
+    } catch {
+      return null;
     }
   };
 
-  const handleShareWhatsApp = () => {
-    const publicUrl = `${window.location.origin}/public/report/${report.companyId}/${report.id}`;
+  const handleCopyLink = async () => {
+    const publicUrl = await getSecurePublicUrl();
+    if (!publicUrl) {
+      toast.error(isAr ? "تعذر إنشاء رابط المشاركة الآمن" : "Failed to generate a secure share link");
+      return;
+    }
+    if (navigator.clipboard) {
+      await navigator.clipboard.writeText(publicUrl);
+      toast.success(isAr ? "تم نسخ رابط التقرير الآمن للحافظة بنجاح" : "Secure report link copied to clipboard");
+    }
+  };
+
+  const handleShareWhatsApp = async () => {
+    const publicUrl = await getSecurePublicUrl();
+    if (!publicUrl) {
+      toast.error(isAr ? "تعذر إنشاء رابط المشاركة الآمن" : "Failed to generate a secure share link");
+      return;
+    }
     const text = `📄 *${report.title}*\n👤 العميل: ${report.contactName}\n✍️ الموظف: ${report.authorName}\n\n🔗 *رابط التقرير المباشر:*\n${publicUrl}\n\n*الموجز التنفيذي:*\n${report.description || report.content.substring(0, 150)}\n\n_D-Arrow CRM System_`;
     const url = `https://wa.me/?text=${encodeURIComponent(text)}`;
     window.open(url, "_blank");

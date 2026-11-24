@@ -1,0 +1,10 @@
+{
+  "runId": "run_1795278001_50c295a5",
+  "databaseName": "darrow_test_iso_1795278001_50c295a5",
+  "clusterSystemId": "7710650257706398208",
+  "serverPort": 5433,
+  "processPid": 5628,
+  "createdAt": "2026-11-21T16:20:00.164Z",
+  "status": "COMPLETED_PRESERVED",
+  "completedAt": "2026-11-21T16:20:34.133Z"
+}

@@ -1,8 +1,8 @@
 import emailjs from "@emailjs/browser";
-import { doc, getDoc, collection, query, where, getDocs } from "firebase/firestore";
-import { db } from "@/lib/firebase";
 import type { Task } from "../types/task.types";
 import { NotificationsService } from "@/features/notifications/api/notifications.service";
+import type { NotificationType } from "@/features/notifications/types/notification.types";
+import { apiClient } from "@/lib/api-client";
 import type { NotificationType } from "@/features/notifications/types/notification.types";
 
 export const TaskNotificationService = {
@@ -21,48 +21,42 @@ export const TaskNotificationService = {
     currentUserEmail?: string
   ): Promise<void> {
     try {
+      const usersToNotify = new Map<string, string>(); // userId -> email
+
       const serviceId = import.meta.env.VITE_EMAILJS_SERVICE_ID as string;
       const templateId = (import.meta.env.VITE_EMAILJS_TASK_TEMPLATE_ID as string) || (import.meta.env.VITE_EMAILJS_TEMPLATE_ID as string);
       const publicKey = import.meta.env.VITE_EMAILJS_PUBLIC_KEY as string;
 
-      if (!serviceId || !templateId || !publicKey) {
-        console.warn("[TaskNotification] EmailJS env variables are missing.");
-        return;
-      }
+      const taskLink = `/tasks/${task.id}`;
+      const taskTitle = task.title || "Untitled Task";
+      const actionBy = currentUserEmail || "Someone";
+      const notifType: NotificationType = `task_${updateType}` as NotificationType;
 
-      const usersToNotify = new Map<string, string>(); // userId -> email
-
-      // 1. Get reporter (owner) email
+      // 1. Get reporter (owner) email via backend API (replaces Firestore getDoc)
       if (task.reporterId) {
-        const reporterSnap = await getDoc(doc(db, "users", task.reporterId));
-        if (reporterSnap.exists()) {
-          usersToNotify.set(task.reporterId, reporterSnap.data().email);
+        const { data: reporter } = await apiClient.get(`/api/crm/notifications/user-info?userId=${task.reporterId}&companyId=${companyId}`);
+        if (reporter?.user?.email) {
+          usersToNotify.set(task.reporterId, reporter.user.email);
         }
       }
 
-      // 2. Get assignee email
+      // 2. Get assignee email via backend API (replaces Firestore getDoc)
       if (task.assigneeId) {
-        const assigneeSnap = await getDoc(doc(db, "users", task.assigneeId));
-        if (assigneeSnap.exists()) {
-          usersToNotify.set(task.assigneeId, assigneeSnap.data().email);
+        const { data: assignee } = await apiClient.get(`/api/crm/notifications/user-info?userId=${task.assigneeId}&companyId=${companyId}`);
+        if (assignee?.user?.email) {
+          usersToNotify.set(task.assigneeId, assignee.user.email);
         }
       }
 
-      // 3. Get admin emails
-      const adminsQuery = query(
-        collection(db, "users"),
-        where("companyId", "==", companyId),
-        where("role", "in", ["admin", "super_admin"])
-      );
-      const adminsSnap = await getDocs(adminsQuery);
-      adminsSnap.forEach((docSnap) => {
-        const data = docSnap.data();
-        if (data.email) {
-          usersToNotify.set(docSnap.id, data.email);
+      // 3. Get admin emails via backend API (replaces Firestore query)
+      const { data: admins } = await apiClient.get(`/api/crm/notifications/admins?companyId=${companyId}`);
+      admins.forEach((admin: { id: string; email: string }) => {
+        if (admin.email) {
+          usersToNotify.set(admin.id, admin.email);
         }
       });
 
-      // 4. Remove the person making the change
+      // 4. Remove the person making the change (preserved logic)
       if (currentUserEmail) {
         console.log(`[TaskNotification] Current user is ${currentUserEmail}. (Filter disabled for testing)`);
         // for (const [userId, email] of usersToNotify.entries()) {
@@ -79,24 +73,22 @@ export const TaskNotificationService = {
         return; // No one to notify
       }
 
-      const taskLink = `/tasks/${task.id}`;
-      const taskTitle = task.title || "Untitled Task";
-      const actionBy = currentUserEmail || "Someone";
-      const notifType: NotificationType = `task_${updateType}` as NotificationType;
-
-      // 5. Send In-App Notifications
+      // 5. Send In-App Notifications via NestJS backend API (replaces NotificationsService.createNotification)
+      //    The backend creates the notification in PostgreSQL and validates company membership
       const inAppPromises = Array.from(usersToNotify.keys()).map((userId) => {
-        return NotificationsService.createNotification(companyId, {
+        return apiClient.post(`/api/crm/notifications/create`, {
           userId,
           type: notifType,
           title: `Task ${updateType}`,
-          message: `The task "${taskTitle}" was ${updateType} by ${actionBy}.`,
+          body: `The task "${taskTitle}" was ${updateType} by ${actionBy}.`,
           link: taskLink,
-        }).catch((err) => console.error(`[TaskNotification] Failed to create in-app notification for ${userId}`, err));
+        }).catch((err) =>
+          console.error(`[TaskNotification] Failed to create in-app notification for ${userId}`, err)
+        );
       });
       await Promise.allSettled(inAppPromises);
 
-      // 6. Send EmailJS Emails
+      // 6. Send EmailJS Emails (preserved as-is, still uses collected emails)
       if (serviceId && templateId && publicKey) {
         const emailPromises = Array.from(usersToNotify.values()).map((email) => {
           return emailjs.send(
@@ -112,7 +104,7 @@ export const TaskNotificationService = {
             },
             { publicKey }
           ).catch((err) => {
-              console.error(`[TaskNotification] Failed to send email to ${email}`, err);
+            console.error(`[TaskNotification] Failed to send email to ${email}`, err);
           });
         });
         await Promise.allSettled(emailPromises);

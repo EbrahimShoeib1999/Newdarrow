@@ -29,6 +29,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { useClientReportsQuery, useDeleteClientReportMutation } from "../hooks/use-client-reports";
+import { ClientReportsService } from "../api/client-reports.service";
 import { ClientReportEditorModal } from "../components/ClientReportEditorModal";
 import { ClientReportDetailModal } from "../components/ClientReportDetailModal";
 import type { ClientReport, ClientMood } from "../types/client-reports.types";
@@ -124,12 +125,25 @@ export function ClientReportsPage() {
     setIsDetailOpen(true);
   };
 
-  const handleCopyPublicLink = (report: ClientReport, e?: any) => {
+  const handleCopyPublicLink = async (report: ClientReport, e?: any) => {
     if (e && typeof e.stopPropagation === "function") e.stopPropagation();
-    const publicUrl = `${window.location.origin}/public/report/${report.companyId}/${report.id}`;
-    if (navigator.clipboard) {
-      navigator.clipboard.writeText(publicUrl);
-      toast.success(isAr ? "تم نسخ رابط التقرير المباشر للحافظة" : "Public link copied to clipboard");
+    // Gate A / F-08 & F-22: public links are tokenized. Obtain a secure public
+    // token from the backend (existing share endpoint) instead of exposing a
+    // tokenless companyId/reportId URL.
+    try {
+      const res = await ClientReportsService.generateShareLink(report.companyId, report.id);
+      const token = res.data?.token;
+      if (!token) {
+        toast.error(isAr ? "تعذر إنشاء رابط المشاركة الآمن" : "Failed to generate a secure share link");
+        return;
+      }
+      const publicUrl = `${window.location.origin}/public/report/${token}`;
+      if (navigator.clipboard) {
+        await navigator.clipboard.writeText(publicUrl);
+        toast.success(isAr ? "تم نسخ رابط التقرير الآمن للحافظة" : "Secure public link copied to clipboard");
+      }
+    } catch {
+      toast.error(isAr ? "تعذر إنشاء رابط المشاركة الآمن" : "Failed to generate a secure share link");
     }
   };
 
