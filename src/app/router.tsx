@@ -12,7 +12,12 @@ const ProfilePage = lazy(() => import("@/features/auth/pages/profile-page").then
 const ForgotPasswordPage = lazy(() => import("@/features/auth/pages/forgot-password-page").then((m) => ({ default: m.ForgotPasswordPage })));
 const ResetPasswordPage = lazy(() => import("@/features/auth/pages/reset-password-page").then((m) => ({ default: m.ResetPasswordPage })));
 const AcceptInvitePage = lazy(() => import("@/features/auth/pages/accept-invite-page").then((m) => ({ default: m.AcceptInvitePage })));
-import { ProtectedRoute } from "@/features/auth/components/protected-route";
+import { PlatformCompaniesPage } from "@/features/platform/pages/companies-page";
+import { PlatformSubscriptionsPage } from "@/features/platform/pages/subscriptions-page";
+import { PlatformPlansPage } from "@/features/platform/pages/plans-page";
+import { PlatformModulesPage } from "@/features/platform/pages/modules-page";
+import { PlatformOverridesPage } from "@/features/platform/pages/overrides-page";
+import { PlatformAuditPage } from "@/features/platform/pages/audit-page";
 const PublicInvoicePdfPage = lazy(() => import("@/features/billing/pages/PublicInvoicePdfPage"));
 const PublicClientReportPage = lazy(() => import("@/features/crm/pages/PublicClientReportPage"));
 import { AppLayout } from "@/components/layout/app-layout";
@@ -247,6 +252,12 @@ export const router = createBrowserRouter([
           </ProtectedRoute>
         ),
         children: [
+          { path: "platform/companies", element: <PlatformCompaniesPage /> },
+          { path: "platform/subscriptions", element: <PlatformSubscriptionsPage /> },
+          { path: "platform/plans", element: <PlatformPlansPage /> },
+          { path: "platform/modules", element: <PlatformModulesPage /> },
+          { path: "platform/overrides", element: <PlatformOverridesPage /> },
+          { path: "platform/audit", element: <PlatformAuditPage /> },
           {
             path: "apps",
             element: <PortalPickerPage forceChoose />,

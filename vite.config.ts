@@ -95,7 +95,8 @@ export default defineConfig(({ command }) => ({
     },
   },
   server: {
-    port: 5173,
+    port: 3006,
+    host: "0.0.0.0",
     proxy: {
       "/api": {
         target: "http://localhost:3005/api/v1",
