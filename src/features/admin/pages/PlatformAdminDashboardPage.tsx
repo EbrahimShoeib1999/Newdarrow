@@ -1,648 +1,466 @@
-import { useState, useEffect, useMemo } from "react";
+import { useEffect, useState } from "react";import { useNavigate } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import {
-  Card,
-  CardBody,
-  CardHeader,
-  Button,
-  Input,
-  Select,
-  SelectItem,
-  Table,
-  TableHeader,
-  TableColumn,
-  TableBody,
-  TableRow,
-  TableCell,
-  Chip,
-  Tabs,
-  Tab,
-  Modal,
-  ModalContent,
-  ModalHeader,
-  ModalBody,
-  ModalFooter,
-  useDisclosure,
-} from "@heroui/react";
+  ResponsiveContainer,
+  LineChart,
+  Line,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  BarChart,
+  Bar,
+  PieChart,
+  Pie,
+  Cell,
+} from "recharts";
+import type { TooltipPayload } from "recharts";
 import {
   Building2,
   Users,
-  ShieldCheck,
-  Search,
-  Globe2,
-  AlertTriangle,
+  Repeat,
+  Boxes,
+  ShieldAlert,
   History,
-  CheckCircle2,
-  ArrowRightLeft,
   RefreshCw,
+  AlertTriangle,
+  CheckCircle2,
+  Info,
+  Plus,
 } from "lucide-react";
-import { useAuthStore } from "@/stores/auth.store";
-import { useCompany } from "@/features/companies/context/company-context";
-import { CompanyService } from "@/features/companies/api/company.service";
-import { UsersService } from "@/features/users/api/users.service";
-import { AuditLogService, type AuditLogEntry } from "../api/audit-log.service";
-import type { CompanyProfile } from "@/features/companies/types/company.types";
-import type { User, UserRole } from "@/features/auth/types/auth.types";
-import { ROLE_LABELS } from "@/lib/permissions";
+import { PlatformService, type PlatformAnalytics } from "@/features/platform/api/platform.service";
+import { PlatformMetricCard } from "@/features/platform/components/platform-metric-card";
+import { PlatformChartCard } from "@/features/platform/components/platform-chart-card";
+import { PlatformErrorState } from "@/features/platform/components/platform-empty-state";
+import { PlatformLoadingSkeleton } from "@/features/platform/components/platform-loading-skeleton";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { cn } from "@/lib/utils";
+
+type RangeKey = "today" | "7d" | "30d" | "90d";
+
+const RANGES: { key: RangeKey; labelKey: string; days: number }[] = [
+  { key: "today", labelKey: "dashboard.range.today", days: 1 },
+  { key: "7d", labelKey: "dashboard.range.7d", days: 7 },
+  { key: "30d", labelKey: "dashboard.range.30d", days: 30 },
+  { key: "90d", labelKey: "dashboard.range.90d", days: 90 },
+];
+
+function startOfDay(date: Date): Date {
+  const d = new Date(date);
+  d.setHours(0, 0, 0, 0);
+  return d;
+}
+
+function toRangeParams(range: RangeKey): { from?: Date; to?: Date } {
+  const now = new Date();
+  const to = new Date(now);
+  const from = new Date(startOfDay(now));
+  const days = RANGES.find((r) => r.key === range)?.days ?? 30;
+  from.setDate(from.getDate() - (days - 1));
+  return { from, to };
+}
+
+const CHART_COLORS = [
+  "hsl(var(--heroui-primary))",
+  "hsl(var(--heroui-secondary))",
+  "hsl(var(--heroui-success))",
+  "hsl(var(--heroui-warning))",
+  "hsl(var(--heroui-danger))",
+];
 
 export function PlatformAdminDashboardPage() {
-  const user = useAuthStore((s) => s.user);
-  const { companyId: activeCompanyId, setCompanyId } = useCompany();
+  const { t, i18n } = useTranslation("platform");
+  const navigate = useNavigate();
+  const [range, setRange] = useState<RangeKey>("30d");
+  const [analytics, setAnalytics] = useState<PlatformAnalytics | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-  const [companies, setCompanies] = useState<CompanyProfile[]>([]);
-  const [users, setUsers] = useState<User[]>([]);
-  const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-
-  // Filters
-  const [companySearch, setCompanySearch] = useState("");
-  const [userSearch, setUserSearch] = useState("");
-  const [userRoleFilter, setUserRoleFilter] = useState<string>("ALL");
-  const [userStatusFilter, setUserStatusFilter] = useState<string>("ALL");
-  const [userCompanyFilter, setUserCompanyFilter] = useState<string>("ALL");
-
-  // Selected User for Editing
-  const [selectedUser, setSelectedUser] = useState<User | null>(null);
-  const [editRole, setEditRole] = useState<UserRole>("employee");
-  const [isUpdatingUser, setIsUpdatingUser] = useState(false);
-  const { isOpen, onOpen, onClose } = useDisclosure();
-
-  const loadData = async () => {
-    if (user?.role !== "platform_admin") return;
-    setIsLoading(true);
+  const load = async (rangeOverride?: RangeKey) => {
+    const resolvedRange = rangeOverride ?? range;
+    const resolvedParams = toRangeParams(resolvedRange);
+    setLoading(true);
+    setError(null);
     try {
-      const [compRes, userList, logs] = await Promise.all([
-        CompanyService.listAllCompanies(),
-        UsersService.listAllPlatformUsers("platform_admin"),
-        AuditLogService.listRecent(50),
-      ]);
-      setCompanies(compRes.data || []);
-      setUsers(userList);
-      setAuditLogs(logs);
-    } catch (err) {
-      console.error("Failed to load platform admin data:", err);
+      const data = await PlatformService.getAnalytics(resolvedParams.from, resolvedParams.to);
+      setAnalytics(data);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
     } finally {
-      setIsLoading(false);
+      setLoading(false);
     }
   };
 
   useEffect(() => {
-    loadData();
-  }, [user]);
+    void load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [range]);
 
-  // Derived metrics
-  const totalCompanies = companies.length;
-  const totalUsers = users.length;
-  const activeCountries = useMemo(() => {
-    const set = new Set<string>();
-    companies.forEach((c) => {
-      if (c.country) set.add(c.country);
-    });
-    users.forEach((u) => {
-      if (u.country) set.add(u.country);
-      if (Array.isArray(u.countryScope)) u.countryScope.forEach((cs) => set.add(cs));
-    });
-    return Array.from(set);
-  }, [companies, users]);
+  const kpis = analytics?.kpis ?? null;
 
-  // Filtered companies
-  const filteredCompanies = useMemo(() => {
-    return companies.filter((c) => {
-      const q = companySearch.toLowerCase();
-      return (
-        c.name.toLowerCase().includes(q) ||
-        (c.commercialRegister && c.commercialRegister.includes(q)) ||
-        (c.country && c.country.toLowerCase().includes(q)) ||
-        (c.primaryActivity && c.primaryActivity.toLowerCase().includes(q))
-      );
-    });
-  }, [companies, companySearch]);
-
-  // Filtered users
-  const filteredUsers = useMemo(() => {
-    return users.filter((u) => {
-      const q = userSearch.toLowerCase();
-      const matchSearch =
-        u.name.toLowerCase().includes(q) ||
-        u.email.toLowerCase().includes(q) ||
-        (u.companyName && u.companyName.toLowerCase().includes(q));
-
-      const matchRole = userRoleFilter === "ALL" || u.role === userRoleFilter;
-      const status = (u as any).status || "active";
-      const matchStatus = userStatusFilter === "ALL" || status === userStatusFilter;
-      const matchCompany = userCompanyFilter === "ALL" || u.companyId === userCompanyFilter;
-
-      return matchSearch && matchRole && matchStatus && matchCompany;
-    });
-  }, [users, userSearch, userRoleFilter, userStatusFilter, userCompanyFilter]);
-
-  const handleSwitchCompanyContext = (company: CompanyProfile) => {
-    setCompanyId(company.id);
-    AuditLogService.record({
-      actorUid: user?.id || "",
-      actorEmail: user?.email,
-      action: "SWITCH_COMPANY_CONTEXT",
-      targetEntity: "company",
-      targetId: company.id,
-      companyId: company.id,
-      details: { companyName: company.name },
-      result: "SUCCESS",
-    });
+  const delta = (current: number, previous: number) => {
+    if (previous === 0) return null;
+    return ((current - previous) / previous) * 100;
   };
 
-  const handleOpenUserModal = (targetUser: User) => {
-    setSelectedUser(targetUser);
-    setEditRole(targetUser.role);
-    onOpen();
+  const tenantKpis = [
+    { key: "companies", label: t("dashboard.totalCompanies"), value: kpis?.companies.total ?? 0, icon: Building2, hint: t("dashboard.activeCompaniesHint") },
+    { key: "activeCompanies", label: t("dashboard.activeCompanies"), value: kpis?.companies.active ?? 0, icon: CheckCircle2, hint: (kpis?.companies.unknownStatus ?? 0) > 0 ? t("dashboard.unknownStatusHint") : t("dashboard.activeCompaniesHint") },
+    { key: "suspendedCompanies", label: t("dashboard.suspendedCompanies"), value: kpis?.companies.suspended ?? 0, icon: AlertTriangle },
+    { key: "newCompanies", label: t("dashboard.newCompanies"), value: kpis?.companies.newRegistrations ?? 0, icon: Building2, hint: t("dashboard.comparisonHint"), trend: delta(kpis?.companies.newRegistrations ?? 0, kpis?.companies.previousPeriodRegistrations ?? 0) },
+  ];
+
+  const userKpis = [
+    { key: "users", label: t("dashboard.totalUsers"), value: kpis?.users.total ?? 0, icon: Users, hint: t("dashboard.activeUsersHint") },
+    { key: "activeUsers", label: t("dashboard.activeUsers"), value: kpis?.users.active ?? 0, icon: CheckCircle2 },
+    { key: "suspendedUsers", label: t("dashboard.suspendedUsers"), value: kpis?.users.suspended ?? 0, icon: AlertTriangle },
+    { key: "newUsers", label: t("dashboard.newUsers"), value: kpis?.users.newThisPeriod ?? 0, icon: Users, hint: t("dashboard.comparisonHint"), trend: delta(kpis?.users.newThisPeriod ?? 0, kpis?.users.previousPeriodNew ?? 0) },
+  ];
+
+  const subscriptionKpis = [
+    { key: "subscriptions", label: t("dashboard.totalSubscriptions"), value: kpis?.subscriptions.total ?? 0, icon: Repeat },
+    { key: "activeSubscriptions", label: t("dashboard.activeSubscriptions"), value: kpis?.subscriptions.active ?? 0, icon: CheckCircle2 },
+    { key: "trialSubscriptions", label: t("dashboard.trialSubscriptions"), value: kpis?.subscriptions.trial ?? 0, icon: Boxes },
+    { key: "expiredSubscriptions", label: t("dashboard.expiredSubscriptions"), value: kpis?.subscriptions.expired ?? 0, icon: AlertTriangle },
+  ];
+
+  const moduleKpis = [
+    { key: "modules", label: t("dashboard.totalModules"), value: kpis?.modules.available ?? 0, icon: Boxes, hint: t("dashboard.activeModulesHint") },
+    { key: "activeCompanyModules", label: t("dashboard.activeCompanyModules"), value: kpis?.modules.activeCompanyModules ?? 0, icon: CheckCircle2 },
+    { key: "mostAdoptedModule", label: t("dashboard.mostAdoptedModule"), value: kpis?.modules.mostAdopted?.[0] ? `${kpis.modules.mostAdopted[0].activations}` : 0, icon: Boxes, hint: kpis?.modules.mostAdopted?.[0] ? kpis.modules.mostAdopted[0].name : undefined },
+    { key: "overrides", label: t("dashboard.companiesWithOverrides"), value: kpis?.modules.companiesWithOverrides ?? 0, icon: ShieldAlert },
+  ];
+
+  const companySeries = analytics?.series.companyRegistrations ?? [];
+  const userSeries = analytics?.series.userRegistrations ?? [];
+  const subscriptionDistribution = (analytics?.series.subscriptionsByStatus ?? []).map((entry) => ({
+    name: entry.status,
+    value: entry.count,
+  }));
+  const moduleAdoption = analytics?.series.moduleAdoption ?? [];
+  const companiesByCountry = analytics?.series.companiesByCountry ?? [];
+
+  const alertIcon = (severity: string) => {
+    if (severity === "critical" || severity === "warning") return AlertTriangle;
+    return Info;
   };
 
-  const handleSaveUserChanges = async () => {
-    if (!selectedUser) return;
-    setIsUpdatingUser(true);
-    try {
-      if (editRole !== selectedUser.role) {
-        await UsersService.updateUserRole(
-          selectedUser.companyId || "",
-          user?.id || "",
-          "platform_admin",
-          selectedUser.id,
-          editRole
-        );
-        await AuditLogService.record({
-          actorUid: user?.id || "",
-          actorEmail: user?.email,
-          action: "UPDATE_USER_ROLE",
-          targetEntity: "user",
-          targetId: selectedUser.id,
-          companyId: selectedUser.companyId,
-          details: { oldRole: selectedUser.role, newRole: editRole },
-          result: "SUCCESS",
-        });
-      }
-      onClose();
-      await loadData();
-    } catch (err) {
-      console.error("Failed to update user:", err);
-      alert(err instanceof Error ? err.message : String(err));
-    } finally {
-      setIsUpdatingUser(false);
-    }
+  // Prefer a translated message keyed by alert kind; fall back to the backend
+  // text. The count is taken from the message when present so {{count}} renders.
+  const alertText = (alert: PlatformAnalytics["alerts"][number]): string => {
+    const key = `dashboard.alerts.${alert.kind}`;
+    const hasKey = i18n.exists(key, { ns: "platform" });
+    if (!hasKey) return alert.message;
+    const match = alert.message.match(/\d+/);
+    const count = match ? parseInt(match[0], 10) : 0;
+    return t(key, { count });
   };
-
-  const handleUpdateStatus = async (targetUser: User, newStatus: "active" | "suspended" | "disabled") => {
-    try {
-      await UsersService.updateUserStatus("platform_admin", targetUser.id, newStatus, targetUser.companyId);
-      await AuditLogService.record({
-        actorUid: user?.id || "",
-        actorEmail: user?.email,
-        action: `USER_STATUS_${newStatus.toUpperCase()}`,
-        targetEntity: "user",
-        targetId: targetUser.id,
-        companyId: targetUser.companyId,
-        details: { newStatus },
-        result: "SUCCESS",
-      });
-      await loadData();
-    } catch (err) {
-      console.error("Failed to update status:", err);
-      alert(err instanceof Error ? err.message : String(err));
-    }
-  };
-
-  if (user?.role !== "platform_admin") {
-    return (
-      <div className="p-8 text-center max-w-lg mx-auto">
-        <AlertTriangle className="w-12 h-12 text-danger mx-auto mb-4" />
-        <h2 className="text-xl font-bold">Access Denied</h2>
-        <p className="text-default-500 mt-2">
-          This hub is restricted to Platform Administrators.
-        </p>
-      </div>
-    );
-  }
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto p-4 md:p-6">
-      {/* Header Banner */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-gradient-to-r from-primary/10 via-primary/5 to-transparent p-6 rounded-2xl border border-primary/20">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="p-2 rounded-xl bg-primary/20 text-primary">
-              <ShieldCheck className="w-6 h-6" />
-            </span>
-            <h1 className="text-2xl font-bold">Platform Administration Hub</h1>
-            <Chip color="primary" variant="solid" size="sm">
-              PLATFORM_ADMIN
-            </Chip>
-          </div>
-          <p className="text-default-500 mt-1 text-sm">
-            Cross-tenant control center, global user management, and administrative audit monitoring.
+    <div className="space-y-6 pb-10">
+      {/* Header */}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <div className="space-y-1">
+          <h1 className="text-2xl font-black tracking-tight text-gradient sm:text-4xl">
+            {t("dashboard.title", "Platform Overview")}
+          </h1>
+          <p className="max-w-2xl text-sm font-medium text-default-500">
+            {t("dashboard.subtitle", "Real-time operational intelligence aggregated from the D-Arrow platform control plane.")}
           </p>
-        </div>
-
-        <div className="flex items-center gap-3">
-          <Button
-            size="sm"
-            variant="flat"
-            startContent={<RefreshCw className={`w-4 h-4 ${isLoading ? "animate-spin" : ""}`} />}
-            onPress={loadData}
-          >
-            Refresh Data
-          </Button>
-          {activeCompanyId && (
-            <Chip color="secondary" variant="flat" size="md">
-              Active Context: {companies.find((c) => c.id === activeCompanyId)?.name || activeCompanyId}
-            </Chip>
+          {analytics && (
+            <p className="text-xs font-medium text-default-400">
+              {t("dashboard.lastUpdated", "Last updated")}: {new Date(analytics.generatedAt).toLocaleString()}
+            </p>
           )}
         </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1 rounded-lg border border-default-200 bg-background p-1">
+            {RANGES.map((r) => (
+              <Button
+                key={r.key}
+                size="sm"
+                variant={range === r.key ? "default" : "ghost"}
+                className="h-7 px-2.5 text-xs"
+                onClick={() => setRange(r.key)}
+              >
+                {t(r.labelKey, r.key)}
+              </Button>
+            ))}
+          </div>
+          <Button size="sm" variant="outline" onClick={() => void load()} disabled={loading}>
+            <RefreshCw className={cn("mr-2 h-4 w-4", loading && "animate-spin")} />
+            {t("actions.refresh")}
+          </Button>
+        </div>
       </div>
 
-      {/* Metrics Row */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <Card className="border border-default-200/60 shadow-sm">
-          <CardBody className="flex flex-row items-center gap-4 p-4">
-            <div className="p-3 rounded-xl bg-primary/10 text-primary">
-              <Building2 className="w-6 h-6" />
-            </div>
-            <div>
-              <p className="text-xs text-default-500 font-medium">Total Companies</p>
-              <h3 className="text-2xl font-bold">{totalCompanies}</h3>
-            </div>
-          </CardBody>
-        </Card>
+      {error && (
+        <PlatformErrorState title={t("actions.error")} description={error} onRetry={() => void load()} />
+      )}
 
-        <Card className="border border-default-200/60 shadow-sm">
-          <CardBody className="flex flex-row items-center gap-4 p-4">
-            <div className="p-3 rounded-xl bg-success/10 text-success">
-              <Users className="w-6 h-6" />
-            </div>
-            <div>
-              <p className="text-xs text-default-500 font-medium">Global Users</p>
-              <h3 className="text-2xl font-bold">{totalUsers}</h3>
-            </div>
-          </CardBody>
-        </Card>
-
-        <Card className="border border-default-200/60 shadow-sm">
-          <CardBody className="flex flex-row items-center gap-4 p-4">
-            <div className="p-3 rounded-xl bg-warning/10 text-warning">
-              <Globe2 className="w-6 h-6" />
-            </div>
-            <div>
-              <p className="text-xs text-default-500 font-medium">Countries Covered</p>
-              <h3 className="text-2xl font-bold">{activeCountries.length || 2}</h3>
-            </div>
-          </CardBody>
-        </Card>
-
-        <Card className="border border-default-200/60 shadow-sm">
-          <CardBody className="flex flex-row items-center gap-4 p-4">
-            <div className="p-3 rounded-xl bg-secondary/10 text-secondary">
-              <History className="w-6 h-6" />
-            </div>
-            <div>
-              <p className="text-xs text-default-500 font-medium">Audit Events</p>
-              <h3 className="text-2xl font-bold">{auditLogs.length}</h3>
-            </div>
-          </CardBody>
-        </Card>
-      </div>
-
-      {/* Main Tabs */}
-      <Tabs aria-label="Platform Admin Sections" color="primary" variant="underlined">
-        {/* TAB 1: Companies & Tenants */}
-        <Tab
-          key="companies"
-          title={
-            <div className="flex items-center gap-2">
-              <Building2 className="w-4 h-4" />
-              <span>Companies & Tenants ({companies.length})</span>
-            </div>
-          }
-        >
-          <Card className="border border-default-200/60 mt-4 shadow-sm">
-            <CardHeader className="flex flex-col sm:flex-row justify-between gap-4 p-4">
-              <Input
-                placeholder="Search by company name, CR, country, activity..."
-                startContent={<Search className="w-4 h-4 text-default-400" />}
-                value={companySearch}
-                onValueChange={setCompanySearch}
-                size="sm"
-                className="max-w-md"
-              />
-            </CardHeader>
-            <CardBody className="p-0 overflow-x-auto">
-              <Table aria-label="Companies Table" shadow="none">
-                <TableHeader>
-                  <TableColumn>COMPANY NAME</TableColumn>
-                  <TableColumn>COMMERCIAL REGISTER</TableColumn>
-                  <TableColumn>PRIMARY ACTIVITY</TableColumn>
-                  <TableColumn>COUNTRY / CITY</TableColumn>
-                  <TableColumn>CONTEXT ACTION</TableColumn>
-                </TableHeader>
-                <TableBody emptyContent="No companies registered">
-                  {filteredCompanies.map((c) => (
-                    <TableRow key={c.id}>
-                      <TableCell>
-                        <div className="font-semibold">{c.name}</div>
-                        <div className="text-xs text-default-400 font-mono">{c.id}</div>
-                      </TableCell>
-                      <TableCell>{c.commercialRegister || "—"}</TableCell>
-                      <TableCell>
-                        <Chip size="sm" variant="flat" color="primary">
-                          {c.primaryActivity}
-                        </Chip>
-                      </TableCell>
-                      <TableCell>{c.country || c.city || "Multi-Country"}</TableCell>
-                      <TableCell>
-                        {activeCompanyId === c.id ? (
-                          <Chip size="sm" color="success" variant="flat">
-                            Currently Active
-                          </Chip>
-                        ) : (
-                          <Button
-                            size="sm"
-                            variant="flat"
-                            color="secondary"
-                            startContent={<ArrowRightLeft className="w-3.5 h-3.5" />}
-                            onPress={() => handleSwitchCompanyContext(c)}
-                          >
-                            Switch to Tenant
-                          </Button>
-                        )}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </CardBody>
-          </Card>
-        </Tab>
-
-        {/* TAB 2: Global Users */}
-        <Tab
-          key="users"
-          title={
-            <div className="flex items-center gap-2">
-              <Users className="w-4 h-4" />
-              <span>Global User Directory ({users.length})</span>
-            </div>
-          }
-        >
-          <Card className="border border-default-200/60 mt-4 shadow-sm">
-            <CardHeader className="flex flex-wrap items-center justify-between gap-3 p-4">
-              <Input
-                placeholder="Search by user name, email, company..."
-                startContent={<Search className="w-4 h-4 text-default-400" />}
-                value={userSearch}
-                onValueChange={setUserSearch}
-                size="sm"
-                className="w-full sm:w-64"
-              />
-
-              <div className="flex flex-wrap items-center gap-2">
-                <Select
-                  aria-label="Role Filter"
-                  size="sm"
-                  className="w-36"
-                  selectedKeys={[userRoleFilter]}
-                  onSelectionChange={(k) => setUserRoleFilter(Array.from(k as Set<string>)[0] || "ALL")}
-                >
-                  <SelectItem key="ALL">All Roles</SelectItem>
-                  <SelectItem key="platform_admin">Platform Admin</SelectItem>
-                  <SelectItem key="super_admin">Super Admin</SelectItem>
-                  <SelectItem key="admin">Admin</SelectItem>
-                  <SelectItem key="manager">Manager</SelectItem>
-                  <SelectItem key="global_hr_manager">Global HR</SelectItem>
-                  <SelectItem key="employee">Employee</SelectItem>
-                  <SelectItem key="viewer">Viewer</SelectItem>
-                </Select>
-
-                <Select
-                  aria-label="Status Filter"
-                  size="sm"
-                  className="w-32"
-                  selectedKeys={[userStatusFilter]}
-                  onSelectionChange={(k) => setUserStatusFilter(Array.from(k as Set<string>)[0] || "ALL")}
-                >
-                  <SelectItem key="ALL">All Status</SelectItem>
-                  <SelectItem key="active">Active</SelectItem>
-                  <SelectItem key="suspended">Suspended</SelectItem>
-                  <SelectItem key="disabled">Disabled</SelectItem>
-                </Select>
-
-                <Select
-                  aria-label="Company Filter"
-                  size="sm"
-                  className="w-40"
-                  selectedKeys={[userCompanyFilter]}
-                  onSelectionChange={(k) => setUserCompanyFilter(Array.from(k as Set<string>)[0] || "ALL")}
-                >
-                  {[
-                    <SelectItem key="ALL">All Companies</SelectItem>,
-                    ...companies.map((comp) => (
-                      <SelectItem key={comp.id}>{comp.name}</SelectItem>
-                    )),
-                  ]}
-                </Select>
+      {loading || !analytics ? (
+        <PlatformLoadingSkeleton />
+      ) : (
+        <>
+          {/* KPI groups */}
+          <div className="grid gap-4 lg:grid-cols-4">
+            <div className="space-y-3 lg:col-span-1">
+              <h3 className="text-xs font-black uppercase tracking-[0.2em] text-default-400">
+                {t("dashboard.group.tenants", "Tenant Metrics")}
+              </h3>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {tenantKpis.map((kpi) => (
+                  <PlatformMetricCard key={kpi.key} label={kpi.label} value={kpi.value} icon={kpi.icon} hint={kpi.hint} trend={kpi.trend} loading={loading} />
+                ))}
               </div>
-            </CardHeader>
-
-            <CardBody className="p-0 overflow-x-auto">
-              <Table aria-label="Global Users Table" shadow="none">
-                <TableHeader>
-                  <TableColumn>NAME & EMAIL</TableColumn>
-                  <TableColumn>COMPANY</TableColumn>
-                  <TableColumn>ROLE</TableColumn>
-                  <TableColumn>ACCOUNT STATUS</TableColumn>
-                  <TableColumn>MANAGEMENT ACTIONS</TableColumn>
-                </TableHeader>
-                <TableBody emptyContent="No users match the search">
-                  {filteredUsers.map((u) => {
-                    const status = (u as any).status || "active";
-                    return (
-                      <TableRow key={u.id}>
-                        <TableCell>
-                          <div className="font-semibold">{u.name}</div>
-                          <div className="text-xs text-default-500">{u.email}</div>
-                          <div className="text-[10px] text-default-400 font-mono">{u.id}</div>
-                        </TableCell>
-                        <TableCell>
-                          {companies.find((c) => c.id === u.companyId)?.name || u.companyId || "—"}
-                        </TableCell>
-                        <TableCell>
-                          <Chip
-                            size="sm"
-                            variant="flat"
-                            color={
-                              u.role === "platform_admin"
-                                ? "danger"
-                                : u.role === "super_admin" || u.role === "admin"
-                                ? "primary"
-                                : u.role === "global_hr_manager"
-                                ? "secondary"
-                                : "default"
-                            }
-                          >
-                            {ROLE_LABELS[u.role]?.en || u.role}
-                          </Chip>
-                        </TableCell>
-                        <TableCell>
-                          <Chip
-                            size="sm"
-                            variant="dot"
-                            color={
-                              status === "active"
-                                ? "success"
-                                : status === "suspended"
-                                ? "warning"
-                                : "danger"
-                            }
-                          >
-                            {status.toUpperCase()}
-                          </Chip>
-                        </TableCell>
-                        <TableCell>
-                          <div className="flex items-center gap-1.5">
-                            <Button
-                              size="sm"
-                              variant="flat"
-                              color="primary"
-                              onPress={() => handleOpenUserModal(u)}
-                            >
-                              Edit Role
-                            </Button>
-
-                            {status === "active" ? (
-                              <>
-                                <Button
-                                  size="sm"
-                                  variant="light"
-                                  color="warning"
-                                  onPress={() => handleUpdateStatus(u, "suspended")}
-                                >
-                                  Suspend
-                                </Button>
-                                <Button
-                                  size="sm"
-                                  variant="light"
-                                  color="danger"
-                                  onPress={() => handleUpdateStatus(u, "disabled")}
-                                >
-                                  Disable
-                                </Button>
-                              </>
-                            ) : (
-                              <Button
-                                size="sm"
-                                variant="flat"
-                                color="success"
-                                startContent={<CheckCircle2 className="w-3.5 h-3.5" />}
-                                onPress={() => handleUpdateStatus(u, "active")}
-                              >
-                                Reactivate
-                              </Button>
-                            )}
-                          </div>
-                        </TableCell>
-                      </TableRow>
-                    );
-                  })}
-                </TableBody>
-              </Table>
-            </CardBody>
-          </Card>
-        </Tab>
-
-        {/* TAB 3: Audit Trail */}
-        <Tab
-          key="audit"
-          title={
-            <div className="flex items-center gap-2">
-              <History className="w-4 h-4" />
-              <span>Audit Trail & Monitoring ({auditLogs.length})</span>
             </div>
-          }
-        >
-          <Card className="border border-default-200/60 mt-4 shadow-sm">
-            <CardHeader className="p-4">
-              <h3 className="text-base font-semibold">Administrative Audit Trail</h3>
-              <p className="text-xs text-default-500">
-                Immutable, append-only security logs of Platform Administrator actions.
-              </p>
-            </CardHeader>
-            <CardBody className="p-0 overflow-x-auto">
-              <Table aria-label="Audit Logs Table" shadow="none">
-                <TableHeader>
-                  <TableColumn>TIMESTAMP</TableColumn>
-                  <TableColumn>ACTION</TableColumn>
-                  <TableColumn>OPERATOR</TableColumn>
-                  <TableColumn>TARGET ENTITY</TableColumn>
-                  <TableColumn>RESULT</TableColumn>
-                </TableHeader>
-                <TableBody emptyContent="No audit entries recorded yet">
-                  {auditLogs.map((log) => (
-                    <TableRow key={log.id}>
-                      <TableCell className="font-mono text-xs text-default-500">
-                        {new Date(log.timestamp).toLocaleString()}
-                      </TableCell>
-                      <TableCell>
-                        <Chip size="sm" variant="flat" color="primary">
-                          {log.action}
-                        </Chip>
-                      </TableCell>
-                      <TableCell className="text-xs">{log.actorEmail || log.actorUid}</TableCell>
-                      <TableCell className="text-xs font-mono">
-                        {log.targetEntity}: {log.targetId || "global"}
-                      </TableCell>
-                      <TableCell>
-                        <Chip
-                          size="sm"
-                          variant="solid"
-                          color={log.result === "SUCCESS" ? "success" : "danger"}
-                        >
-                          {log.result}
-                        </Chip>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </CardBody>
-          </Card>
-        </Tab>
-      </Tabs>
+            <div className="space-y-3 lg:col-span-1">
+              <h3 className="text-xs font-black uppercase tracking-[0.2em] text-default-400">
+                {t("dashboard.group.users", "Global User Metrics")}
+              </h3>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {userKpis.map((kpi) => (
+                  <PlatformMetricCard key={kpi.key} label={kpi.label} value={kpi.value} icon={kpi.icon} hint={kpi.hint} trend={kpi.trend} loading={loading} />
+                ))}
+              </div>
+            </div>
+            <div className="space-y-3 lg:col-span-1">
+              <h3 className="text-xs font-black uppercase tracking-[0.2em] text-default-400">
+                {t("dashboard.group.commercial", "Commercial Metrics")}
+              </h3>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {subscriptionKpis.map((kpi) => (
+                  <PlatformMetricCard key={kpi.key} label={kpi.label} value={kpi.value} icon={kpi.icon} loading={loading} />
+                ))}
+              </div>
+            </div>
+            <div className="space-y-3 lg:col-span-1">
+              <h3 className="text-xs font-black uppercase tracking-[0.2em] text-default-400">
+                {t("dashboard.group.modules", "Module Metrics")}
+              </h3>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {moduleKpis.map((kpi) => (
+                  <PlatformMetricCard key={kpi.key} label={kpi.label} value={kpi.value} icon={kpi.icon} hint={kpi.hint} loading={loading} />
+                ))}
+              </div>
+            </div>
+          </div>
 
-      {/* Edit Role Modal */}
-      <Modal isOpen={isOpen} onClose={onClose}>
-        <ModalContent>
-          <ModalHeader>Update Role for {selectedUser?.name}</ModalHeader>
-          <ModalBody>
-            <p className="text-xs text-default-500 mb-2">
-              Assign a platform or company role. Platform Administrator has cross-tenant rights.
-            </p>
-            <Select
-              label="Select Role"
-              selectedKeys={[editRole]}
-              onSelectionChange={(k) => setEditRole(Array.from(k as Set<string>)[0] as UserRole)}
-            >
-              <SelectItem key="super_admin">Super Admin (Company Level)</SelectItem>
-              <SelectItem key="admin">Admin (Company Level)</SelectItem>
-              <SelectItem key="manager">Manager</SelectItem>
-              <SelectItem key="global_hr_manager">Global HR Manager</SelectItem>
-              <SelectItem key="employee">Employee</SelectItem>
-              <SelectItem key="viewer">Viewer</SelectItem>
-            </Select>
-          </ModalBody>
-          <ModalFooter>
-            <Button variant="light" onPress={onClose}>
-              Cancel
+          {/* Charts */}
+          <div className="grid gap-4 lg:grid-cols-2">
+            <PlatformChartCard title={t("dashboard.companyGrowth", "Company Growth")} description={t("dashboard.companyGrowthHint", "New companies registered per period.")}>
+              {companySeries.length > 0 ? (
+                <ResponsiveContainer width="100%" height={240}>
+                  <LineChart data={companySeries} margin={{ top: 8, right: 8, bottom: 0, left: -18 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--heroui-default-200))" />
+                    <XAxis dataKey="period" tick={{ fontSize: 11, fill: "hsl(var(--heroui-default-500))" }} axisLine={false} tickLine={false} />
+                    <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: "hsl(var(--heroui-default-500))" }} axisLine={false} tickLine={false} />
+                    <Tooltip content={<ChartTooltip />} />
+                    <Line type="monotone" dataKey="count" stroke="hsl(var(--heroui-primary))" strokeWidth={2.5} dot={{ r: 3, fill: "hsl(var(--heroui-primary))" }} activeDot={{ r: 5 }} />
+                  </LineChart>
+                </ResponsiveContainer>
+              ) : (
+                <p className="text-sm font-medium text-default-500">{t("actions.noData")}</p>
+              )}
+            </PlatformChartCard>
+
+            <PlatformChartCard title={t("dashboard.userGrowth", "User Growth")} description={t("dashboard.userGrowthHint", "New global users registered per period.")}>
+              {userSeries.length > 0 ? (
+                <ResponsiveContainer width="100%" height={240}>
+                  <LineChart data={userSeries} margin={{ top: 8, right: 8, bottom: 0, left: -18 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--heroui-default-200))" />
+                    <XAxis dataKey="period" tick={{ fontSize: 11, fill: "hsl(var(--heroui-default-500))" }} axisLine={false} tickLine={false} />
+                    <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: "hsl(var(--heroui-default-500))" }} axisLine={false} tickLine={false} />
+                    <Tooltip content={<ChartTooltip />} />
+                    <Line type="monotone" dataKey="count" stroke="hsl(var(--heroui-secondary))" strokeWidth={2.5} dot={{ r: 3, fill: "hsl(var(--heroui-secondary))" }} activeDot={{ r: 5 }} />
+                  </LineChart>
+                </ResponsiveContainer>
+              ) : (
+                <p className="text-sm font-medium text-default-500">{t("actions.noData")}</p>
+              )}
+            </PlatformChartCard>
+
+            <PlatformChartCard title={t("dashboard.subscriptionDistribution", "Subscriptions by Status")}>
+              {subscriptionDistribution.length > 0 ? (
+                <ResponsiveContainer width="100%" height={240}>
+                  <PieChart>
+                    <Pie data={subscriptionDistribution} dataKey="value" nameKey="name" innerRadius={56} outerRadius={84} paddingAngle={2} stroke="none">
+                      {subscriptionDistribution.map((entry, index) => (
+                        <Cell key={entry.name} fill={CHART_COLORS[index % CHART_COLORS.length]} />
+                      ))}
+                    </Pie>
+                    <Tooltip content={<ChartTooltip />} />
+                  </PieChart>
+                </ResponsiveContainer>
+              ) : (
+                <p className="text-sm font-medium text-default-500">{t("actions.noData")}</p>
+              )}
+            </PlatformChartCard>
+
+            <PlatformChartCard title={t("dashboard.moduleAdoption", "Module Adoption")}>
+              {moduleAdoption.length > 0 ? (
+                <ResponsiveContainer width="100%" height={240}>
+                  <BarChart data={moduleAdoption} layout="vertical" margin={{ top: 0, right: 16, bottom: 0, left: 8 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--heroui-default-200))" horizontal={false} />
+                    <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11, fill: "hsl(var(--heroui-default-500))" }} axisLine={false} tickLine={false} />
+                    <YAxis type="category" dataKey="moduleKey" width={90} tick={{ fontSize: 11, fill: "hsl(var(--heroui-default-600))" }} axisLine={false} tickLine={false} />
+                    <Tooltip content={<ChartTooltip />} />
+                    <Bar dataKey="activations" fill="hsl(var(--heroui-primary))" radius={[0, 6, 6, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              ) : (
+                <p className="text-sm font-medium text-default-500">{t("actions.noData")}</p>
+              )}
+            </PlatformChartCard>
+          </div>
+
+          {/* Countries */}
+          <PlatformChartCard title={t("dashboard.companiesByCountry", "Companies by Country")}>
+            {companiesByCountry.length > 0 ? (
+              <ResponsiveContainer width="100%" height={240}>
+                <BarChart data={companiesByCountry} layout="vertical" margin={{ top: 0, right: 16, bottom: 0, left: 8 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--heroui-default-200))" horizontal={false} />
+                  <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11, fill: "hsl(var(--heroui-default-500))" }} axisLine={false} tickLine={false} />
+                  <YAxis type="category" dataKey="country" width={90} tick={{ fontSize: 11, fill: "hsl(var(--heroui-default-600))" }} axisLine={false} tickLine={false} />
+                  <Tooltip content={<ChartTooltip />} />
+                  <Bar dataKey="count" fill="hsl(var(--heroui-secondary))" radius={[0, 6, 6, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            ) : (
+              <p className="text-sm font-medium text-default-500">{t("actions.noData")}</p>
+            )}
+          </PlatformChartCard>
+
+          {/* Alerts + Recent activity */}
+          <div className="grid gap-4 lg:grid-cols-2">
+            <Card className="border border-default-200/70 bg-background shadow-sm">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-base font-bold">
+                  <ShieldAlert className="h-4 w-4 text-warning" />
+                  {t("dashboard.platformHealth", "Platform Health")}
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {analytics.alerts.length === 0 && (
+                  <div className="flex items-center gap-2 rounded-lg border border-success/30 bg-success/5 px-3 py-2 text-sm font-medium text-success">
+                    <CheckCircle2 className="h-4 w-4" />
+                    {t("dashboard.noAlerts", "No operational alerts — all monitored conditions are healthy.")}
+                  </div>
+                )}
+                {analytics.alerts.map((alert, index) => {
+                  const Icon = alertIcon(alert.severity);
+                  const colors = alert.severity === "critical" ? "text-danger" : alert.severity === "warning" ? "text-warning" : "text-primary";
+                  const bg = alert.severity === "critical" ? "bg-danger/10" : alert.severity === "warning" ? "bg-warning/10" : "bg-primary/10";
+                  return (
+                    <div key={`${alert.kind}-${index}`} className="flex items-start gap-3 rounded-xl border border-default-200/70 bg-background p-3">
+                      <div className={cn("rounded-lg p-2", bg, colors)}>
+                        <Icon className="h-4 w-4" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-semibold">{alertText(alert)}</p>
+                        {alert.entityType && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              navigate(
+                                alert.kind === "suspended_companies"
+                                  ? "/platform/companies"
+                                  : alert.kind === "expired_subscriptions" || alert.kind === "expiring_trials"
+                                    ? "/platform/subscriptions"
+                                    : "/platform/overrides",
+                              )
+                            }
+                            className="mt-1 text-xs font-semibold text-primary hover:underline"
+                          >
+                            {t("dashboard.reviewAction", "Review now")} →
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </CardContent>
+            </Card>
+
+            <Card className="border border-default-200/70 bg-background shadow-sm">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-base font-bold">
+                  <History className="h-4 w-4 text-primary" />
+                  {t("dashboard.recentActivity", "Recent Platform Activity")}
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                {kpis && kpis.audit.recent.length > 0 ? (
+                  <div className="space-y-3">
+                    {kpis.audit.recent.slice(0, 5).map((entry) => (
+                      <div key={entry.id} className="flex items-center justify-between gap-3 rounded-xl border border-default-200/60 p-3">
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-semibold">{entry.action}</p>
+                          <p className="truncate text-xs text-default-500">
+                            {entry.actorEmail} · {entry.targetEntity ?? "Platform"}
+                          </p>
+                        </div>
+                        <span className="shrink-0 text-xs font-medium text-default-400">
+                          {new Date(entry.timestamp).toLocaleString()}
+                        </span>
+                      </div>
+                    ))}
+                    <Button variant="outline" size="sm" className="w-full" onClick={() => navigate("/platform/audit")}>
+                      {t("dashboard.viewAllActivity", "View full audit trail")}
+                    </Button>
+                  </div>
+                ) : (
+                  <p className="text-sm font-medium text-default-500">{t("actions.noData")}</p>
+                )}
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* Quick actions */}
+          <div className="flex flex-wrap items-center gap-3 rounded-xl border border-default-200/70 bg-background p-4 shadow-sm">
+            <p className="text-xs font-black uppercase tracking-[0.15em] text-default-400">{t("dashboard.quickActions", "Quick Actions")}</p>
+            <Button size="sm" onClick={() => navigate("/platform/plans")}>
+              <Plus className="mr-2 h-4 w-4" />
+              {t("dashboard.quickActionCreatePlan", "Create Plan")}
             </Button>
-            <Button color="primary" isLoading={isUpdatingUser} onPress={handleSaveUserChanges}>
-              Save Role
+            <Button size="sm" variant="outline" onClick={() => navigate("/platform/subscriptions")}>
+              <Repeat className="mr-2 h-4 w-4" />
+              {t("dashboard.quickActionSubscriptions", "View Subscriptions")}
             </Button>
-          </ModalFooter>
-        </ModalContent>
-      </Modal>
+            <Button size="sm" variant="outline" onClick={() => navigate("/platform/audit")}>
+              <History className="mr-2 h-4 w-4" />
+              {t("dashboard.quickActionAudit", "Review Audit")}
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => navigate("/platform/company-modules")}>
+              <Boxes className="mr-2 h-4 w-4" />
+              {t("dashboard.quickActionModules", "Manage Modules")}
+            </Button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+function ChartTooltip({
+  active,
+  payload,
+  label,
+}: {
+  active?: boolean;
+  payload?: TooltipPayload;
+  label?: string | number;
+}) {
+  if (!active || !payload || payload.length === 0) return null;
+  return (
+    <div className="rounded-lg border border-default-200 bg-background px-3 py-2 text-xs shadow-md">
+      {label !== undefined ? <p className="font-semibold">{String(label)}</p> : null}
+      {payload.map((entry, index) => (
+        <p key={`${String(entry.dataKey ?? index)}-${String(entry.name ?? index)}`} className="font-medium text-default-600">
+          {String(entry.name ?? entry.dataKey ?? "")}: {String(entry.value ?? 0)}
+        </p>
+      ))}
     </div>
   );
 }

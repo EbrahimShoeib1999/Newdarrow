@@ -11,8 +11,7 @@ export const apiClient = axios.create({
 
 let accessToken: string | null = null;
 let refreshToken: string | null = null;
-let isRefreshing = false;
-let refreshSubscribers: ((token: string) => void)[] = [];
+let refreshPromise: Promise<string> | null = null;
 
 export function setAccessToken(token: string | null) {
   accessToken = token;
@@ -30,13 +29,31 @@ export function getRefreshToken(): string | null {
   return refreshToken;
 }
 
-function onRefreshed(token: string) {
-  refreshSubscribers.forEach((cb) => cb(token));
-  refreshSubscribers = [];
-}
-
-function addRefreshSubscriber(cb: (token: string) => void) {
-  refreshSubscribers.push(cb);
+// Single-flight token refresh: concurrent callers share one in-flight request so
+// the refresh token is rotated exactly once (avoids double-rotation races).
+export function refreshAccessToken(): Promise<string> {
+  if (refreshPromise) return refreshPromise;
+  refreshPromise = (async () => {
+    const storedRefresh = localStorage.getItem(STORAGE_KEYS.REFRESH_TOKEN);
+    if (!storedRefresh) {
+      throw new Error("No refresh token");
+    }
+    const response = await axios.post(`${API_BASE_URL}/auth/refresh`, {
+      refreshToken: storedRefresh,
+    });
+    const { accessToken: newAccessToken, refreshToken: newRefreshToken } = response.data.data;
+    setAccessToken(newAccessToken);
+    setRefreshToken(newRefreshToken);
+    localStorage.setItem(STORAGE_KEYS.REFRESH_TOKEN, newRefreshToken);
+    apiClient.defaults.headers.common.Authorization = `Bearer ${newAccessToken}`;
+    return newAccessToken as string;
+  })();
+  refreshPromise
+    .catch(() => undefined)
+    .finally(() => {
+      refreshPromise = null;
+    });
+  return refreshPromise;
 }
 
 // Request interceptor: attach Bearer token
@@ -57,41 +74,14 @@ apiClient.interceptors.response.use(
     const originalRequest = error.config as InternalAxiosRequestConfig & { _retry?: boolean };
 
     if (error.response?.status === 401 && !originalRequest._retry) {
-      if (!isRefreshing) {
-        isRefreshing = true;
-        originalRequest._retry = true;
-
-        try {
-          const storedRefresh = localStorage.getItem(STORAGE_KEYS.REFRESH_TOKEN);
-          if (!storedRefresh) {
-            throw new Error("No refresh token");
-          }
-
-          const response = await axios.post(`${API_BASE_URL}/auth/refresh`, {
-            refreshToken: storedRefresh,
-          });
-
-          const { accessToken: newAccessToken, refreshToken: newRefreshToken } = response.data.data;
-          setAccessToken(newAccessToken);
-          setRefreshToken(newRefreshToken);
-          localStorage.setItem(STORAGE_KEYS.REFRESH_TOKEN, newRefreshToken);
-          apiClient.defaults.headers.common.Authorization = `Bearer ${newAccessToken}`;
-          onRefreshed(newAccessToken);
-          isRefreshing = false;
-
-          return apiClient(originalRequest);
-        } catch (refreshError) {
-          isRefreshing = false;
-          return Promise.reject(refreshError);
-        }
+      originalRequest._retry = true;
+      try {
+        const newAccessToken = await refreshAccessToken();
+        originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;
+        return apiClient(originalRequest);
+      } catch (refreshError) {
+        return Promise.reject(refreshError);
       }
-
-      return new Promise((resolve) => {
-        addRefreshSubscriber((token) => {
-          originalRequest.headers.Authorization = `Bearer ${token}`;
-          resolve(apiClient(originalRequest));
-        });
-      });
     }
 
     return Promise.reject(error);

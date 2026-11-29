@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import { Fragment, useMemo } from "react";
 import { useAuth } from "@/features/auth/context/auth-context";
 import { useLayoutStore } from "@/stores/layout.store";
 import { useThemeStore } from "@/stores/theme.store";
@@ -6,6 +7,9 @@ import { LanguageSwitcher } from "./language-switcher";
 import { NotificationsDropdown } from "./notifications-dropdown";
 import { ChatNavButton } from "./chat-nav-button";
 import { MeetingsNavButton } from "@/features/meetings/components/MeetingsNavButton";
+import { PlatformSidebarNav } from "@/features/platform/components/platform-sidebar";
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { Menu, Moon, Sun, LogOut, User, Clock, Settings, LayoutGrid, ShieldCheck } from "lucide-react";
 import {
   Button,
   Dropdown,
@@ -20,7 +24,6 @@ import {
   PopoverContent,
   Tooltip,
 } from "@heroui/react";
-import { Menu, Moon, Sun, LogOut, User, Clock, Settings, LayoutGrid, ShieldCheck } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { initialsFromName, localizedName } from "@/lib/localized-name";
 import { avatarSrc } from "@/lib/image-utils";
@@ -29,8 +32,10 @@ import { NavHistoryControls } from "./nav-history-controls";
 import type { useNavHistory } from "@/features/portals/hooks/use-nav-history";
 import { Logo } from "../shared/logo";
 import { useNavigate } from "react-router-dom";
+import { useLocation } from "react-router-dom";
 import { TimeTrackerWidget } from "@/features/people/components/TimeTrackerWidget";
 import { useAttendanceTimer } from "@/features/people/hooks/use-attendance-timer";
+import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb";
 
 export function Header({
   hasPortalSidebar = false,
@@ -46,6 +51,9 @@ export function Header({
   const { mobileSidebarOpen, setMobileSidebarOpen, setPortalPickerOpen } = useLayoutStore();
   const { mode, toggleMode } = useThemeStore();
   const navigate = useNavigate();
+  const location = useLocation();
+
+  const isPlatformRoute = location.pathname === "/platform" || location.pathname.startsWith("/platform/");
 
   const { isCheckedIn, isOnBreak } = useAttendanceTimer();
   const displayName = localizedName(i18n.language, {
@@ -53,6 +61,42 @@ export function Header({
     nameAr: user?.nameAr,
   });
   const initials = initialsFromName(displayName || user?.email || "", "U");
+
+  const platformCrumbs = useMemo(() => {
+    const all = [
+      { to: "/platform", labelKey: "nav.dashboard" },
+      { to: "/platform/companies", labelKey: "nav.companies" },
+      { to: "/platform/users", labelKey: "nav.users" },
+      { to: "/platform/onboarding", labelKey: "nav.onboarding" },
+      { to: "/platform/plans", labelKey: "nav.plans" },
+      { to: "/platform/subscriptions", labelKey: "nav.subscriptions" },
+      { to: "/platform/trials", labelKey: "nav.trials" },
+      { to: "/platform/invoices", labelKey: "nav.invoices" },
+      { to: "/platform/usage", labelKey: "nav.usage" },
+      { to: "/platform/modules", labelKey: "nav.modules" },
+      { to: "/platform/company-modules", labelKey: "nav.companyModules" },
+      { to: "/platform/overrides", labelKey: "nav.overrides" },
+      { to: "/platform/staff", labelKey: "nav.staff" },
+      { to: "/platform/roles", labelKey: "nav.roles" },
+      { to: "/platform/sessions", labelKey: "nav.sessions" },
+      { to: "/platform/health", labelKey: "nav.health" },
+      { to: "/platform/jobs", labelKey: "nav.jobs" },
+      { to: "/platform/notifications", labelKey: "nav.notifications" },
+      { to: "/platform/audit", labelKey: "nav.audit" },
+      { to: "/platform/impersonation", labelKey: "nav.impersonation" },
+    ];
+    const found = all.filter((item) => location.pathname === item.to || location.pathname.startsWith(`${item.to}/`));
+    const last = found[found.length - 1];
+    const crumbs: { label: string; to?: string }[] = [];
+    for (const item of found) {
+      const isLast = item.to === last?.to;
+      crumbs.push({
+        label: t(`platform:${item.labelKey}`),
+        to: isLast ? undefined : item.to,
+      });
+    }
+    return crumbs;
+  }, [location.pathname, t]);
 
   return (
     <header
@@ -70,6 +114,30 @@ export function Header({
       <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
         {/* Global history Back/Forward — walks the real visit order. */}
         {navHistory && <NavHistoryControls history={navHistory} />}
+
+        {/* Platform admin breadcrumbs */}
+        {isPlatformRoute && (
+          <Breadcrumb>
+            <BreadcrumbList>
+              {platformCrumbs.map((crumb, index) => (
+                <Fragment key={`${crumb.label}-${index}`}>
+                  {index > 0 && <BreadcrumbSeparator />}
+                  {crumb.to ? (
+                    <BreadcrumbItem>
+                      <BreadcrumbLink to={crumb.to} className="font-medium text-default-600 hover:underline">
+                        {crumb.label}
+                      </BreadcrumbLink>
+                    </BreadcrumbItem>
+                  ) : (
+                    <BreadcrumbItem>
+                      <BreadcrumbPage>{crumb.label}</BreadcrumbPage>
+                    </BreadcrumbItem>
+                  )}
+                </Fragment>
+              ))}
+            </BreadcrumbList>
+          </Breadcrumb>
+        )}
 
         {/* System / Portal Picker button */}
         <Tooltip content={t("portals.switchPortal", "اختر النظام")}>
@@ -110,6 +178,38 @@ export function Header({
               <MobileSidebar />
             </DrawerContent>
           </Drawer>
+        )}
+
+        {/* Platform admin mobile navigation */}
+        {isPlatformRoute && (
+          <Button
+            isIconOnly
+            variant="light"
+            size="sm"
+            className="md:hidden shrink-0 h-8 w-8 min-w-0"
+            onPress={() => setMobileSidebarOpen(true)}
+            aria-label="Open platform navigation"
+          >
+            <Menu className="h-4 w-4" />
+          </Button>
+        )}
+
+        {isPlatformRoute && (
+          <Sheet open={mobileSidebarOpen} onOpenChange={setMobileSidebarOpen}>
+            <SheetContent side={i18n.dir() === "rtl" ? "right" : "left"} className="w-80 overflow-y-auto p-0">
+              <SheetTitle className="sr-only">Platform Administration</SheetTitle>
+              <div className="flex h-full flex-col">
+                <div className="flex h-16 shrink-0 items-center border-b border-default-200/70 px-4">
+                  <p className="text-[10px] font-black uppercase tracking-[0.25em] text-default-400">
+                    {t("subtitle")}
+                  </p>
+                </div>
+                <div className="min-h-0 flex-1 overflow-y-auto">
+                  <PlatformSidebarNav collapsed={false} onNavigate={() => setMobileSidebarOpen(false)} />
+                </div>
+              </div>
+            </SheetContent>
+          </Sheet>
         )}
 
         <Logo

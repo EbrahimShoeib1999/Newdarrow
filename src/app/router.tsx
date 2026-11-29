@@ -12,12 +12,29 @@ const ProfilePage = lazy(() => import("@/features/auth/pages/profile-page").then
 const ForgotPasswordPage = lazy(() => import("@/features/auth/pages/forgot-password-page").then((m) => ({ default: m.ForgotPasswordPage })));
 const ResetPasswordPage = lazy(() => import("@/features/auth/pages/reset-password-page").then((m) => ({ default: m.ResetPasswordPage })));
 const AcceptInvitePage = lazy(() => import("@/features/auth/pages/accept-invite-page").then((m) => ({ default: m.AcceptInvitePage })));
-import { PlatformCompaniesPage } from "@/features/platform/pages/companies-page";
-import { PlatformSubscriptionsPage } from "@/features/platform/pages/subscriptions-page";
-import { PlatformPlansPage } from "@/features/platform/pages/plans-page";
-import { PlatformModulesPage } from "@/features/platform/pages/modules-page";
-import { PlatformOverridesPage } from "@/features/platform/pages/overrides-page";
-import { PlatformAuditPage } from "@/features/platform/pages/audit-page";
+import PlatformCompaniesPage from "@/features/platform/pages/companies-page";
+import PlatformSubscriptionsPage from "@/features/platform/pages/subscriptions-page";
+import PlatformPlansPage from "@/features/platform/pages/plans-page";
+import PlatformModulesPage from "@/features/platform/pages/modules-page";
+import PlatformOverridesPage from "@/features/platform/pages/overrides-page";
+import PlatformAuditPage from "@/features/platform/pages/audit-page";
+import PlatformUsersPage from "@/features/platform/pages/users-page";
+import PlatformCompanyModulesPage from "@/features/platform/pages/company-modules-page";
+import PlatformCompanyDetailPage from "@/features/platform/pages/company-detail-page";
+import PlatformOnboardingPage from "@/features/platform/pages/onboarding-page";
+import PlatformInvoicesPage from "@/features/platform/pages/invoices-page";
+import PlatformUsagePage from "@/features/platform/pages/usage-page";
+import PlatformHealthPage from "@/features/platform/pages/health-page";
+import PlatformStaffPage from "@/features/platform/pages/staff-page";
+import PlatformSessionsPage from "@/features/platform/pages/sessions-page";
+import PlatformImpersonationPage from "@/features/platform/pages/impersonation-page";
+import PlatformTrialsPage from "@/features/platform/pages/trials-page";
+import PlatformNotificationsPage from "@/features/platform/pages/notifications-page";
+import PlatformRolesPage from "@/features/platform/pages/roles-page";
+import PlatformJobsPage from "@/features/platform/pages/jobs-page";
+import { PlatformLayout } from "@/features/platform/components/PlatformLayout";
+import { ProtectedRoute } from "../features/auth/components/protected-route";
+import { PlatformRoute } from "@/features/auth/components/platform-route";
 const PublicInvoicePdfPage = lazy(() => import("@/features/billing/pages/PublicInvoicePdfPage"));
 const PublicClientReportPage = lazy(() => import("@/features/crm/pages/PublicClientReportPage"));
 import { AppLayout } from "@/components/layout/app-layout";
@@ -252,12 +269,42 @@ export const router = createBrowserRouter([
           </ProtectedRoute>
         ),
         children: [
-          { path: "platform/companies", element: <PlatformCompaniesPage /> },
-          { path: "platform/subscriptions", element: <PlatformSubscriptionsPage /> },
-          { path: "platform/plans", element: <PlatformPlansPage /> },
-          { path: "platform/modules", element: <PlatformModulesPage /> },
-          { path: "platform/overrides", element: <PlatformOverridesPage /> },
-          { path: "platform/audit", element: <PlatformAuditPage /> },
+          {
+            // All Platform Control Plane pages render through PlatformLayout so
+            // the sidebar + breadcrumb + header history controls are ALWAYS
+            // present. Do NOT declare these routes a second time as standalone
+            // AppLayout children — a duplicate static route wins the match and
+            // renders the page WITHOUT the platform sidebar, trapping the user.
+            path: "platform",
+            element: (
+              <PlatformRoute>
+                <PlatformLayout />
+              </PlatformRoute>
+            ),
+            children: [
+              { index: true, element: <PlatformAdminDashboardPage /> },
+              { path: "companies", element: <PlatformCompaniesPage /> },
+              { path: "companies/:companyId", element: <PlatformCompanyDetailPage /> },
+              { path: "users", element: <PlatformUsersPage /> },
+              { path: "plans", element: <PlatformPlansPage /> },
+              { path: "subscriptions", element: <PlatformSubscriptionsPage /> },
+              { path: "trials", element: <PlatformTrialsPage /> },
+              { path: "invoices", element: <PlatformInvoicesPage /> },
+              { path: "usage", element: <PlatformUsagePage /> },
+              { path: "modules", element: <PlatformModulesPage /> },
+              { path: "company-modules", element: <PlatformCompanyModulesPage /> },
+              { path: "overrides", element: <PlatformOverridesPage /> },
+              { path: "onboarding", element: <PlatformOnboardingPage /> },
+              { path: "health", element: <PlatformHealthPage /> },
+              { path: "jobs", element: <PlatformJobsPage /> },
+              { path: "notifications", element: <PlatformNotificationsPage /> },
+              { path: "staff", element: <PlatformStaffPage /> },
+              { path: "roles", element: <PlatformRolesPage /> },
+              { path: "sessions", element: <PlatformSessionsPage /> },
+              { path: "impersonation", element: <PlatformImpersonationPage /> },
+              { path: "audit", element: <PlatformAuditPage /> },
+            ],
+          },
           {
             path: "apps",
             element: <PortalPickerPage forceChoose />,
@@ -513,10 +560,6 @@ export const router = createBrowserRouter([
             // the portal guards.
             path: "meetings",
             element: <MeetingsPage />,
-          },
-          {
-            path: "platform",
-            element: <PlatformAdminDashboardPage />,
           },
           {
             path: "seed",

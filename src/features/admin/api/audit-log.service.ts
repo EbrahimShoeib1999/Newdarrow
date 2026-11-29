@@ -1,14 +1,11 @@
 import {
-  collection,
   doc,
   setDoc,
-  getDocs,
-  query,
-  orderBy,
-  limit,
   serverTimestamp,
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
+import apiClient from "@/lib/api-client";
+import type { ApiResponse } from "@/types/api.types";
 import { withLogging } from "@/lib/service-utils";
 
 export interface AuditLogEntry {
@@ -53,11 +50,20 @@ export const AuditLogService = {
 
   async listRecent(maxEntries: number = 50): Promise<AuditLogEntry[]> {
     return withLogging(SERVICE_NAME, "listRecent", (async () => {
-      const q = query(collection(db, "audit_logs"), orderBy("timestamp", "desc"), limit(maxEntries));
-      const snap = await getDocs(q);
-      return snap.docs.map((d) => ({
-        id: d.id,
-        ...(d.data() as Omit<AuditLogEntry, "id">),
+      const response = await apiClient.get<ApiResponse<{ items: any[] }>>("/platform/audit", {
+        params: { page: 1, limit: maxEntries },
+      });
+      return (response.data.data?.items ?? []).map((entry) => ({
+        id: entry.id,
+        actorUid: entry.actorId,
+        actorEmail: entry.actorEmail,
+        action: entry.action,
+        targetEntity: entry.targetEntity ?? "platform",
+        targetId: entry.targetId ?? undefined,
+        companyId: entry.targetTenant ?? undefined,
+        timestamp: entry.timestamp,
+        details: entry.details ?? undefined,
+        result: "SUCCESS",
       }));
     })());
   },

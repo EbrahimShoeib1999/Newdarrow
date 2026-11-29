@@ -42,7 +42,10 @@ export interface PostLoginTarget {
  *    which lets PortalPickerPage auto-route single-portal users to their
  *    dashboard instead.
  */
-export function resolvePostLoginTarget(location: LocationLike): PostLoginTarget {
+export function resolvePostLoginTarget(
+  location: LocationLike,
+  isPlatformAdmin = false,
+): PostLoginTarget {
   const from = (location.state as { from?: Partial<Location> } | null)?.from;
   const fromPathname = from?.pathname;
 
@@ -56,6 +59,10 @@ export function resolvePostLoginTarget(location: LocationLike): PostLoginTarget 
     const search = typeof from?.search === "string" && from.search.startsWith("?") ? from.search : "";
     const hash = typeof from?.hash === "string" && from.hash.startsWith("#") ? from.hash : "";
     return { to: `${fromPathname}${search}${hash}` };
+  }
+
+  if (isPlatformAdmin) {
+    return { to: "/platform" };
   }
 
   return { to: PORTAL_PICKER_PATH, state: { choosePortal: true } };

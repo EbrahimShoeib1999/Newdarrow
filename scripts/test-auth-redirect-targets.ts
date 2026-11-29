@@ -34,6 +34,28 @@ check("default lands on the portal picker, never the public homepage", () => {
   assert.deepEqual(t.state, { choosePortal: true });
 });
 
+check("platform owner lands on the platform dashboard", () => {
+  const t = resolvePostLoginTarget(loc(null), true);
+  assert.equal(t.to, "/platform");
+  assert.equal(t.state, undefined);
+});
+
+check("platform owner keeps a safe requested platform deep link", () => {
+  const t = resolvePostLoginTarget(
+    loc({ from: { pathname: "/platform/plans", search: "?page=2" } }),
+    true,
+  );
+  assert.equal(t.to, "/platform/plans?page=2");
+});
+
+check("platform owner cannot be redirected through an unsafe from path", () => {
+  const t = resolvePostLoginTarget(
+    loc({ from: { pathname: "//evil.com" } }),
+    true,
+  );
+  assert.equal(t.to, "/platform");
+});
+
 check("honors a legit internal deep link captured by ProtectedRoute", () => {
   const t = resolvePostLoginTarget(
     loc({ from: { pathname: "/crm/deals", search: "?tab=won", hash: "#note" } }),

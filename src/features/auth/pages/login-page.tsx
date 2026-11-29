@@ -21,7 +21,7 @@ const LOGIN_FEATURES = [
 
 export function LoginPage() {
   const { t } = useTranslation("auth");
-  const { isAuthenticated, isLoading } = useAuth();
+  const { isAuthenticated, isLoading, user } = useAuth();
   const location = useLocation();
 
   if (isLoading) {
@@ -33,7 +33,7 @@ export function LoginPage() {
   }
 
   if (isAuthenticated) {
-    const target = resolvePostLoginTarget(location);
+    const target = resolvePostLoginTarget(location, user?.isPlatformAdmin === true);
     return <Navigate to={target.to} replace state={target.state} />;
   }
 

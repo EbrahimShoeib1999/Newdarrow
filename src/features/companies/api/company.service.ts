@@ -37,8 +37,11 @@ export const CompanyService = {
   },
 
   async listAllCompanies(): Promise<ApiResponse<CompanyProfile[]>> {
-    const response = await apiClient.get<ApiResponse<CompanyProfile[]>>("/companies");
-    return response.data;
+    const response = await apiClient.get<ApiResponse<{ items: CompanyProfile[] }>>(
+      "/platform/companies",
+      { params: { page: 1, limit: 100 } },
+    );
+    return { ...response.data, data: response.data.data?.items ?? [] };
   },
 
   async deleteCompany(companyId: string): Promise<ApiResponse<void>> {

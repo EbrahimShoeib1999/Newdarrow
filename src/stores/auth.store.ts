@@ -2,6 +2,7 @@ import { create } from "zustand";
 import type { User } from "@/features/auth/types/auth.types";
 import { AuthService } from "@/features/auth/api/auth.service";
 import { STORAGE_KEYS } from "@/lib/constants";
+import { getAccessToken, refreshAccessToken } from "@/lib/api-client";
 
 interface AuthState {
   user: User | null;
@@ -53,6 +54,12 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   checkAuth: async () => {
     try {
+      // Access token is memory-only; after a full reload it is null while the
+      // refresh token persists. Refresh first (single-flight, safe under
+      // StrictMode) so /auth/me is authenticated and no 401 is emitted.
+      if (!getAccessToken()) {
+        await refreshAccessToken();
+      }
       const response = await AuthService.getCurrentUser();
       const rawUser = response.data;
       const userData = rawUser

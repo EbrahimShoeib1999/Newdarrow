@@ -1,5 +1,7 @@
 import { doc, updateDoc, getDocs, collection, query, where, deleteDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase";
+import apiClient from "@/lib/api-client";
+import type { ApiResponse } from "@/types/api.types";
 import type { User, UserRole } from "@/features/auth/types/auth.types";
 import { mapFirestoreUser } from "@/features/auth/utils/map-user";
 import type { PortalId } from "@/lib/portal-permissions";
@@ -246,11 +248,8 @@ export const UsersService = {
       if (actorRole !== "platform_admin") {
         throw new Error("Only a platform administrator can list all platform users");
       }
-      const usersRef = collection(db, "users");
-      const snap = await getDocs(usersRef);
-      return snap.docs.map((d) =>
-        mapFirestoreUser(d.id, d.data() as Record<string, unknown>)
-      );
+      const response = await apiClient.get<ApiResponse<User[]>>("/platform/users");
+      return response.data.data ?? [];
     })());
   },
 

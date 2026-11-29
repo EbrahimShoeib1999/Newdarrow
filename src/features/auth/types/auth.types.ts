@@ -19,6 +19,7 @@ export interface User {
   role: UserRole;
   companyId: string;
   companyName: string;
+  isPlatformAdmin?: boolean;
   /** True when the authenticated uid has no `users/{uid}` profile document yet. */
   profileMissing?: boolean;
   /** Invitation provisioning is incomplete while this is `pending`. */

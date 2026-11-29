@@ -9,6 +9,7 @@ import * as z from "zod";
 import { cn } from "@/lib/utils";
 import { useAuth } from "../context/auth-context";
 import { resolvePostLoginTarget } from "../utils/post-login";
+import { useAuthStore } from "@/stores/auth.store";
 import { GoogleSignInButton } from "./google-sign-in-button";
 
 const loginSchema = z.object({
@@ -57,7 +58,11 @@ export function LoginForm() {
 
     try {
       await login(data.email, data.password);
-      const target = resolvePostLoginTarget(location);
+      const authenticatedUser = useAuthStore.getState().user;
+      const target = resolvePostLoginTarget(
+        location,
+        authenticatedUser?.isPlatformAdmin === true,
+      );
       navigate(target.to, { replace: true, state: target.state });
     } catch (err: any) {
       console.error("Login attempt error:", err);

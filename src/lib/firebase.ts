@@ -27,7 +27,7 @@ const env: Record<string, string | undefined> =
 // provided VITE_USE_FIREBASE_EMULATORS is not explicitly set to "false".
 const isEmulator =
   env.VITE_USE_FIREBASE_EMULATORS === "true" ||
-  (env.VITE_USE_FIREBASE_EMULATOR === "true" && env.VITE_USE_FIREBASE_EMULATORS !== "false");
+  (import.meta.env.DEV && env.VITE_USE_FIREBASE_EMULATORS !== "false");
 
 const firebaseConfig = {
   apiKey: env.VITE_FIREBASE_API_KEY || (isEmulator ? "demo-api-key" : ""),
@@ -47,7 +47,7 @@ export const auth = getAuth(app);
 export const db = getFirestore(app);
 export const storage = getStorage(app);
 export const analytics =
-  typeof window !== "undefined" && !isEmulator
+  typeof window !== "undefined" && import.meta.env?.PROD && !isEmulator
     ? getAnalytics(app)
     : null;
 
@@ -69,7 +69,7 @@ if (isEmulator) {
     if (typeof window !== "undefined") {
       (window as unknown as { __darrowAuth?: typeof auth }).__darrowAuth = auth;
     }
-    console.info(`[Firebase] Connected to local test emulators at ${host}`);
+    console.info(`[Firebase] Configured local emulators at ${host} (auth:${authPort}, firestore:${firestorePort}, storage:${storagePort})`);
   } catch (err) {
     console.warn("[Firebase] Emulator connection warning:", err);
   }
