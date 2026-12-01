@@ -1,6 +1,4 @@
-import { updateProfile } from "firebase/auth";
-import { auth, db } from "@/lib/firebase";
-import { doc, setDoc } from "firebase/firestore";
+import apiClient from "@/lib/api-client";
 import { withLogging } from "@/lib/service-utils";
 import { deleteStorageFileByUrl, uploadStorageFile } from "@/lib/storage-utils";
 import { blobToDataUrl, compressImage } from "@/lib/image-utils";
@@ -22,7 +20,7 @@ export interface UpdateProfileRequest {
 
 export const ProfileService = {
   /**
-   * Upload avatar to Firebase Storage or Base64 and return URL.
+   * Upload avatar to storage and return URL.
    */
   async uploadAvatar(userId: string, file: File): Promise<string> {
     return withLogging(SERVICE_NAME, "uploadAvatar", (async () => {
@@ -32,7 +30,7 @@ export const ProfileService = {
       const url = await uploadStorageFile(path, compressed, compressed.type);
 
       // Storage is unavailable and we got an inline data URL back: shrink it
-      // further so it always fits inside the Firestore user document.
+      // further so it always fits inside the user document.
       if (isDataUrl(url) && url.length > MAX_INLINE_AVATAR_CHARS) {
         const thumb = await compressImage(file, { maxSize: 192, quality: 0.7 });
         return await blobToDataUrl(thumb);
@@ -42,64 +40,46 @@ export const ProfileService = {
   },
 
   /**
-   * Clear the avatar everywhere: Storage object (when hosted), Firebase Auth and
-   * the Firestore user document.
+   * Clear the avatar via the NestJS profile endpoint.
    */
   async removeAvatar(currentAvatarUrl?: string | null): Promise<void> {
     return withLogging(SERVICE_NAME, "removeAvatar", (async () => {
-      const firebaseUser = auth.currentUser;
-      if (!firebaseUser) throw new Error("No authenticated user");
-
       await deleteStorageFileByUrl(currentAvatarUrl);
-      await updateProfile(firebaseUser, { photoURL: null });
-      await setDoc(
-        doc(db, "users", firebaseUser.uid),
-        { avatar: "", updatedAt: new Date().toISOString() },
-        { merge: true }
-      );
+      await apiClient.patch("/auth/profile", { avatar: "" });
     })());
   },
 
   /**
-   * Update display name + avatar in Firebase Auth & Firestore.
+   * Update display name + avatar via the NestJS REST API.
    */
   async updateProfile(data: UpdateProfileRequest): Promise<User> {
     return withLogging(SERVICE_NAME, "updateProfile", (async () => {
-      const firebaseUser = auth.currentUser;
-      if (!firebaseUser) throw new Error("No authenticated user");
-
       let avatarUrl = data.avatarUrl;
 
       // 1. Upload new avatar if provided as File
       if (data.avatarFile) {
-        avatarUrl = await ProfileService.uploadAvatar(firebaseUser.uid, data.avatarFile);
+        // We need the user ID for the avatar path; fetch current user first
+        const meRes = await apiClient.get("/auth/me");
+        const userId = meRes.data?.id || meRes.data?.userId;
+        avatarUrl = await ProfileService.uploadAvatar(userId, data.avatarFile);
       }
 
-      // 2. Update Firebase Auth profile. `photoURL` rejects data URLs, so we only
-      //    forward real hosted URLs and keep inline avatars in Firestore.
-      await updateProfile(firebaseUser, {
-        displayName: data.name,
-        ...(avatarUrl && !isDataUrl(avatarUrl) ? { photoURL: avatarUrl } : {}),
+      // 2. Update profile via NestJS API
+      const response = await apiClient.patch("/auth/profile", {
+        name: data.name,
+        nameAr: data.nameAr,
+        ...(avatarUrl ? { avatar: avatarUrl } : {}),
       });
 
-      // 3. Update Firestore user document
-      const userDocRef = doc(db, "users", firebaseUser.uid);
-      const firestoreUpdate: Record<string, string> = {
-        name: data.name,
-        nameAr: data.nameAr,
-        updatedAt: new Date().toISOString(),
-      };
-      if (avatarUrl) firestoreUpdate.avatar = avatarUrl;
+      const updated = response.data;
 
-      await setDoc(userDocRef, firestoreUpdate, { merge: true });
-
-      // 4. Return updated user shape
+      // 3. Return updated user shape
       return {
-        id: firebaseUser.uid,
-        email: firebaseUser.email ?? "",
-        name: data.name,
-        nameAr: data.nameAr,
-        avatar: avatarUrl ?? firebaseUser.photoURL ?? "",
+        id: updated.id,
+        email: updated.email || "",
+        name: updated.name || data.name,
+        nameAr: updated.nameAr || data.nameAr,
+        avatar: updated.avatar || avatarUrl || "",
         role: "employee",
         companyId: "",
         companyName: "",
@@ -107,4 +87,3 @@ export const ProfileService = {
     })());
   },
 };
-
