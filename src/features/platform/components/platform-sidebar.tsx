@@ -170,7 +170,7 @@ export function PlatformSidebarNav({ collapsed, onNavigate }: PlatformSidebarNav
                           "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60",
                           isActive
                             ? "border-primary bg-primary text-primary-foreground shadow-glow"
-                            : "border-transparent text-default-500 hover:bg-default-100 hover:text-foreground",
+                            : "border-transparent text-muted-foreground hover:bg-default-100 hover:text-foreground",
                         )
                       }
                     >
@@ -188,7 +188,7 @@ export function PlatformSidebarNav({ collapsed, onNavigate }: PlatformSidebarNav
 
   // ---- Expanded: grouped list with independent collapse -------------------
   return (
-    <nav aria-label={t("title")} className="flex h-full flex-col gap-1 overflow-y-auto p-3">
+    <nav aria-label={t("title")} className="flex h-full flex-col gap-1 overflow-y-auto p-3 custom-scrollbar">
       {groups.map((group, gi) => {
         const isCollapsed = !!collapsedGroups[group.id];
         const groupId = `platform-nav-group-${group.id}`;
@@ -201,8 +201,8 @@ export function PlatformSidebarNav({ collapsed, onNavigate }: PlatformSidebarNav
               aria-expanded={!isCollapsed}
               aria-controls={groupId}
               className={cn(
-                "flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-[10px] font-black uppercase tracking-[0.2em] text-default-400 transition-colors",
-                "hover:text-default-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50",
+                "flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-[10px] font-black uppercase tracking-[0.2em] text-muted-foreground transition-colors",
+                "hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50",
               )}
             >
               <span className="truncate">{t(group.labelKey)}</span>
@@ -237,11 +237,11 @@ export function PlatformSidebarNav({ collapsed, onNavigate }: PlatformSidebarNav
                             "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60",
                             isActive
                               ? "border-primary bg-primary text-primary-foreground shadow-glow"
-                              : "border-transparent text-default-600 hover:bg-default-100 hover:text-foreground",
+                              : "border-transparent text-muted-foreground hover:bg-default-100 hover:text-foreground",
                           )
                         }
                       >
-                        <Icon className="h-4.5 w-4.5 shrink-0" />
+                        <Icon className="h-4.5 w-4.5 shrink-0 group-hover:scale-110 transition-transform duration-200" />
                         <span className="truncate">{t(item.labelKey)}</span>
                       </NavLink>
                     );

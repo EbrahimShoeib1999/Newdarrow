@@ -1,35 +1,28 @@
+"use client";
+
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import {
-  Card,
-  CardHeader,
-  CardBody,
-  Table,
-  TableHeader,
-  TableColumn,
-  TableBody,
-  TableRow,
-  TableCell,
-  Input,
-  Button,
-  Chip,
-  Modal,
-  ModalContent,
-  ModalHeader,
-  ModalBody,
-  ModalFooter,
-  Select,
-  SelectItem,
-  useDisclosure,
-  Spinner,
-} from "@heroui/react";
+import { motion } from "framer-motion";
+import { PlatformCard, PlatformCardHeader, PlatformCardTitle, PlatformCardDescription, PlatformCardContent, PlatformCardFooter } from "@/features/platform/components/PlatformCard";
 import { Search, AlertTriangle, RefreshCw, ChevronLeft, ChevronRight } from "lucide-react";
 import {
   PlatformService,
   type CompanyStatus,
   type PlatformCompany,
 } from "@/features/platform/api/platform.service";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from "@/components/ui/dialog";
+import { cn } from "@/lib/utils";
 
 const STATUS_OPTIONS: CompanyStatus[] = [
   "ACTIVE",
@@ -39,14 +32,14 @@ const STATUS_OPTIONS: CompanyStatus[] = [
   "PENDING_SETUP",
 ];
 
-function statusColor(status: CompanyStatus | null): "success" | "warning" | "danger" | "default" {
+function statusColor(status: CompanyStatus | null): "success" | "warning" | "destructive" | "default" {
   switch (status) {
     case "ACTIVE":
       return "success";
     case "SUSPENDED":
       return "warning";
     case "ARCHIVED":
-      return "danger";
+      return "destructive";
     default:
       return "default";
   }
@@ -66,7 +59,8 @@ export default function PlatformCompaniesPage() {
   const [selected, setSelected] = useState<PlatformCompany | null>(null);
   const [nextStatus, setNextStatus] = useState<CompanyStatus>("ACTIVE");
   const [saving, setSaving] = useState(false);
-  const { isOpen, onOpen, onClose } = useDisclosure();
+
+  const totalPages = Math.max(1, Math.ceil(total / limit));
 
   useEffect(() => {
     const id = setTimeout(() => {
@@ -92,16 +86,11 @@ export default function PlatformCompaniesPage() {
 
   useEffect(() => {
     void load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page, debouncedSearch]);
-
-  const totalPages = Math.max(1, Math.ceil(total / limit));
-  const filtered = data;
 
   const openChange = (company: PlatformCompany) => {
     setSelected(company);
     setNextStatus((company.status as CompanyStatus) ?? "ACTIVE");
-    onOpen();
   };
 
   const handleSave = async () => {
@@ -109,7 +98,6 @@ export default function PlatformCompaniesPage() {
     setSaving(true);
     try {
       await PlatformService.changeCompanyStatus(selected.id, nextStatus);
-      onClose();
       await load();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -119,132 +107,228 @@ export default function PlatformCompaniesPage() {
   };
 
   return (
-    <div className="space-y-4">
-      <Card className="border border-default-200/60 shadow-sm">
-        <CardHeader className="flex flex-col sm:flex-row justify-between gap-3 p-4">
+    <motion.div
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+      className="space-y-6"
+    >
+      <PlatformCard padding="none">
+        <PlatformCardHeader className="flex flex-col sm:flex-row justify-between gap-4">
           <div>
-            <h2 className="text-lg font-bold">{t("companies.title")}</h2>
-            <p className="text-xs text-default-500">{t("companies.description")}</p>
+            <PlatformCardTitle>{t("companies.title")}</PlatformCardTitle>
+            <PlatformCardDescription>{t("companies.description")}</PlatformCardDescription>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Input
               size="sm"
               aria-label={t("actions.search")}
               placeholder={t("actions.search")}
-              startContent={<Search className="w-4 h-4 text-default-400" />}
               value={search}
-              onValueChange={setSearch}
+              onChange={(e) => setSearch(e.target.value)}
               className="max-w-xs"
-            />
-            <Button
-              size="sm"
-              variant="flat"
-              isIconOnly
-              aria-label={t("actions.refresh")}
-              onPress={() => load()}
             >
-              <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
-            </Button>
+              <Search className="h-4 w-4 text-muted-foreground" slot="start" />
+            </Input>
+            <motion.button
+              whileHover={{ scale: 1.05 }}
+              whileTap={{ scale: 0.95 }}
+              onClick={load}
+              disabled={loading}
+              className="flex h-10 w-10 items-center justify-center rounded-xl border border-default-200/70 bg-background transition-all duration-200 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:opacity-50"
+              aria-label={t("actions.refresh")}
+            >
+              <RefreshCw className="h-4 w-4" />
+            </motion.button>
           </div>
-        </CardHeader>
-        <CardBody className="p-0 overflow-x-auto">
+        </PlatformCardHeader>
+
+        <PlatformCardContent className="p-0">
           {error && (
-            <div className="flex items-center gap-3 p-4 text-danger">
-              <AlertTriangle className="w-5 h-5" />
+            <div className="flex items-center gap-3 p-4 text-destructive border-b border-default-200/50">
+              <AlertTriangle className="h-5 w-5 shrink-0" />
               <span className="text-sm flex-1">{error}</span>
-              <Button size="sm" color="danger" variant="flat" onPress={() => load()}>
+              <Button size="sm" variant="destructive" onClick={load}>
                 {t("actions.retry")}
               </Button>
             </div>
           )}
-          <Table aria-label={t("companies.title")} shadow="none">
-            <TableHeader>
-              <TableColumn>{t("companies.name")}</TableColumn>
-              <TableColumn>{t("companies.code")}</TableColumn>
-              <TableColumn>{t("companies.status")}</TableColumn>
-              <TableColumn>{t("companies.plan")}</TableColumn>
-              <TableColumn>{t("companies.members")}</TableColumn>
-              <TableColumn>{t("companies.branches")}</TableColumn>
-              <TableColumn>{t("actions.actions")}</TableColumn>
-            </TableHeader>
-            <TableBody
-              emptyContent={loading ? t("actions.loading") : t("actions.noData")}
-              isLoading={loading}
-              loadingContent={<Spinner label={t("actions.loading")} />}
-            >
-              {filtered.map((c) => (
-                <TableRow key={c.id}>
-                  <TableCell>
-                    <div className="font-semibold">{c.name}</div>
-                    <div className="text-xs text-default-400 font-mono">{c.id}</div>
-                  </TableCell>
-                  <TableCell>{c.code || "—"}</TableCell>
-                  <TableCell>
-                    <Chip size="sm" variant="flat" color={statusColor(c.status)}>
-                      {c.status || "—"}
-                    </Chip>
-                  </TableCell>
-                  <TableCell className="text-xs">
-                    {c.subscription?.plan?.name || c.subscription?.planId || "—"}
-                  </TableCell>
-                  <TableCell>{c._count?.memberships ?? 0}</TableCell>
-                  <TableCell>{c._count?.branches ?? 0}</TableCell>
-                  <TableCell>
-                    <div className="flex items-center gap-1.5">
-                      <Button size="sm" variant="flat" color="primary" onPress={() => navigate(`/platform/companies/${c.id}`)}>
-                        {t("actions.view")}
-                      </Button>
-                      <Button size="sm" variant="light" onPress={() => openChange(c)}>
-                        {t("actions.changeStatus")}
-                      </Button>
-                    </div>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </CardBody>
-      </Card>
 
-      {/* Pagination */}
-      <div className="flex items-center justify-between px-1">
-        <p className="text-xs text-default-500">
-          {total === 0 ? 0 : (page - 1) * limit + 1}–{Math.min(page * limit, total)} {t("actions.of")} {total}
-        </p>
-        <div className="flex items-center gap-2">
-          <Button size="sm" variant="flat" isIconOnly aria-label={t("actions.previous")} onPress={() => setPage((p) => Math.max(1, p - 1))} isDisabled={page <= 1 || loading}>
-            <ChevronLeft className="w-4 h-4" />
-          </Button>
-          <span className="text-xs font-semibold tabular-nums">{page} / {totalPages}</span>
-          <Button size="sm" variant="flat" isIconOnly aria-label={t("actions.next")} onPress={() => setPage((p) => Math.min(totalPages, p + 1))} isDisabled={page >= totalPages || loading}>
-            <ChevronRight className="w-4 h-4" />
-          </Button>
-        </div>
-      </div>
+          <div className="overflow-x-auto">
+            <table className="w-full" role="grid" aria-label={t("companies.title")}>
+              <thead>
+                <tr className="border-b border-default-200/50">
+                  <th className="text-left px-5 py-3 text-xs font-black uppercase tracking-[0.15em] text-muted-foreground">
+                    {t("companies.name")}
+                  </th>
+                  <th className="text-left px-5 py-3 text-xs font-black uppercase tracking-[0.15em] text-muted-foreground">
+                    {t("companies.code")}
+                  </th>
+                  <th className="text-left px-5 py-3 text-xs font-black uppercase tracking-[0.15em] text-muted-foreground">
+                    {t("companies.status")}
+                  </th>
+                  <th className="text-left px-5 py-3 text-xs font-black uppercase tracking-[0.15em] text-muted-foreground">
+                    {t("companies.plan")}
+                  </th>
+                  <th className="text-left px-5 py-3 text-xs font-black uppercase tracking-[0.15em] text-muted-foreground">
+                    {t("companies.members")}
+                  </th>
+                  <th className="text-left px-5 py-3 text-xs font-black uppercase tracking-[0.15em] text-muted-foreground">
+                    {t("companies.branches")}
+                  </th>
+                  <th className="text-right px-5 py-3 text-xs font-black uppercase tracking-[0.15em] text-muted-foreground">
+                    {t("actions.actions")}
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-default-200/50">
+                {data.length === 0 && !loading ? (
+                  <tr>
+                    <td colSpan={7} className="px-5 py-12 text-center text-muted-foreground">
+                      {t("actions.noData")}
+                    </td>
+                  </tr>
+                ) : (
+                  data.map((c) => (
+                    <motion.tr
+                      key={c.id}
+                      initial={{ opacity: 0, x: -20 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      transition={{ duration: 0.3, delay: 0.05 }}
+                      className="hover:bg-muted/50 transition-colors"
+                    >
+                      <td className="px-5 py-4">
+                        <div className="font-semibold text-foreground">{c.name}</div>
+                        <div className="text-xs text-muted-foreground font-mono">{c.id}</div>
+                      </td>
+                      <td className="px-5 py-4 text-sm text-muted-foreground">{c.code || "—"}</td>
+                      <td className="px-5 py-4">
+                        <span
+                          className={cn(
+                            "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[10px] font-semibold",
+                            statusColor(c.status) === "success" && "bg-success/10 text-success",
+                            statusColor(c.status) === "warning" && "bg-warning/10 text-warning",
+                            statusColor(c.status) === "destructive" && "bg-destructive/10 text-destructive",
+                            statusColor(c.status) === "default" && "bg-muted text-muted-foreground",
+                          )}
+                        >
+                          {c.status || "—"}
+                        </span>
+                      </td>
+                      <td className="px-5 py-4 text-sm text-muted-foreground max-w-[200px] truncate">
+                        {c.subscription?.plan?.name || c.subscription?.planId || "—"}
+                      </td>
+                      <td className="px-5 py-4 text-sm text-muted-foreground">{c._count?.memberships ?? 0}</td>
+                      <td className="px-5 py-4 text-sm text-muted-foreground">{c._count?.branches ?? 0}</td>
+                      <td className="px-5 py-4 text-right">
+                        <div className="flex items-center justify-end gap-2">
+                          <motion.button
+                            whileHover={{ scale: 1.05 }}
+                            whileTap={{ scale: 0.95 }}
+                            onClick={() => navigate(`/platform/companies/${c.id}`)}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-default-200/70 bg-background px-3 py-1.5 text-xs font-semibold text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+                          >
+                            {t("actions.view")}
+                          </motion.button>
+                          <motion.button
+                            whileHover={{ scale: 1.05 }}
+                            whileTap={{ scale: 0.95 }}
+                            onClick={() => openChange(c)}
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground hover:bg-primary/90 transition-colors"
+                          >
+                            {t("actions.changeStatus")}
+                          </motion.button>
+                        </div>
+                      </td>
+                    </motion.tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
 
-      <Modal isOpen={isOpen} onClose={onClose}>
-        <ModalContent>
-          <ModalHeader>{t("companies.changeStatus")}</ModalHeader>
-          <ModalBody>
-            <p className="text-sm text-default-500 mb-3">
-              {t("companies.name")}: <span className="font-semibold text-foreground">{selected?.name}</span>
-            </p>
-            <Select
-              label={t("companies.newStatus")}
-              selectedKeys={[nextStatus]}
-              onSelectionChange={(k) => setNextStatus(Array.from(k as Set<string>)[0] as CompanyStatus)}
-            >
-              {STATUS_OPTIONS.map((s) => (
-                <SelectItem key={s}>{s}</SelectItem>
+          {loading && (
+            <tbody>
+              {[...Array(5)].map((_, i) => (
+                <tr key={i}>
+                  <td colSpan={7} className="px-5 py-4">
+                    <div className="h-6 w-3/4 bg-muted animate-pulse rounded" />
+                  </td>
+                </tr>
               ))}
-            </Select>
-          </ModalBody>
-          <ModalFooter>
-            <Button variant="light" onPress={onClose}>{t("actions.cancel")}</Button>
-            <Button color="primary" isLoading={saving} onPress={handleSave}>{t("actions.update")}</Button>
-          </ModalFooter>
-        </ModalContent>
-      </Modal>
-    </div>
+            </tbody>
+          )}
+
+          <PlatformCardFooter className="border-t border-default-200/50 pt-4">
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-1">
+              <p className="text-xs text-muted-foreground">
+                {total === 0 ? 0 : (page - 1) * limit + 1}–{Math.min(page * limit, total)} {t("actions.of")} {total}
+              </p>
+              <div className="flex items-center gap-2">
+                <motion.button
+                  whileHover={{ scale: 1.05 }}
+                  whileTap={{ scale: 0.95 }}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  disabled={page <= 1 || loading}
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-default-200/70 bg-background text-muted-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:opacity-50 disabled:cursor-not-allowed"
+                  aria-label={t("actions.previous")}
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                </motion.button>
+                <span className="text-xs font-semibold tabular-nums text-foreground">
+                  {page} / {totalPages}
+                </span>
+                <motion.button
+                  whileHover={{ scale: 1.05 }}
+                  whileTap={{ scale: 0.95 }}
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  disabled={page >= totalPages || loading}
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-default-200/70 bg-background text-muted-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:opacity-50 disabled:cursor-not-allowed"
+                  aria-label={t("actions.next")}
+                >
+                  <ChevronRight className="h-4 w-4" />
+                </motion.button>
+              </div>
+            </div>
+          </PlatformCardFooter>
+        </PlatformCardContent>
+
+        <Dialog open={!!selected} onOpenChange={(open) => !open && setSelected(null)}>
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle>{t("companies.changeStatus")}</DialogTitle>
+              <DialogDescription>
+                {t("companies.name")}: <span className="font-semibold text-foreground">{selected?.name}</span>
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-4 py-2">
+              <div className="space-y-2">
+                <label className="text-sm font-medium text-foreground">{t("companies.newStatus")}</label>
+                <Select value={nextStatus} onValueChange={setNextStatus}>
+                  <SelectTrigger className="w-full">
+                    <SelectValue placeholder={t("actions.select")} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {STATUS_OPTIONS.map((s) => (
+                      <SelectItem key={s} value={s}>
+                        {s}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setSelected(null)}>
+                {t("actions.cancel")}
+              </Button>
+              <Button onClick={handleSave} disabled={saving}>
+                {saving ? t("actions.saving") : t("actions.update")}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      </PlatformCard>
+    </motion.div>
   );
 }
