@@ -20,7 +20,7 @@ import { PlatformService, type PlatformAuditEntry } from "@/features/platform/ap
 export default function PlatformAuditPage() {
   const { t } = useTranslation("platform");
   const [items, setItems] = useState<PlatformAuditEntry[]>([]);
-  const [total, setTotal] = useState(0);
+  const [, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 

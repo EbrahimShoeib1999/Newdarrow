@@ -2,9 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useTasksStore } from "@/stores/tasks.store";
 import { toast } from "sonner";
 import type { User } from "@/features/auth/types/auth.types";
-import { mapFirestoreUser } from "@/features/auth/utils/map-user";
-import { collection, getDocs, query, where } from "firebase/firestore";
-import { db } from "@/lib/firebase";
+import { apiClient } from "@/lib/api-client";
+import type { ApiResponse } from "@/types/api.types";
 import { useCompany } from "@/features/companies/context/company-context";
 import { useAuthStore } from "@/stores/auth.store";
 import { UsersService } from "@/features/users/api/users.service";
@@ -20,20 +19,12 @@ export function useAllUsers() {
       if (!companyId) return [];
       setLoadingUsers(true);
       try {
-        const usersRef = collection(db, "users");
-        const q = query(
-          usersRef, 
-          where("companyId", "==", companyId)
-        );
-        const querySnapshot = await getDocs(q);
-        
-        const users: User[] = querySnapshot.docs.map((docSnap) =>
-          mapFirestoreUser(docSnap.id, docSnap.data() as Record<string, unknown>)
-        );
+        const res = await apiClient.get<ApiResponse<User[]>>("/users");
+        const users = (Array.isArray(res.data?.data) ? res.data.data : []) as User[];
 
-        // Client-side sorting to avoid index requirement during development
+        // Server already returns members ordered; keep a stable client sort by name.
         users.sort((a, b) => (a.name || "").localeCompare(b.name || ""));
-        
+
         setAvailableUsers(users);
         return users;
       } catch (error) {

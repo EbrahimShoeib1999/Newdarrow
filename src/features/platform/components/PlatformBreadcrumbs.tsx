@@ -6,7 +6,6 @@ import { useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 import { ChevronRight, LayoutDashboard, Building2, Users, Tags, Repeat, Boxes, Power, ShieldAlert, History, ClipboardCheck, FileText, Gauge, HeartPulse, UserCog, MonitorSmartphone, VenetianMask, Gift, Bell, ShieldCheck, Cog } from "lucide-react";
-import { Separator } from "@/components/ui/separator";
 
 interface BreadcrumbItem {
   label: string;

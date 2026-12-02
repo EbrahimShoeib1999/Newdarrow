@@ -1,9 +1,7 @@
 import emailjs from "@emailjs/browser";
 import type { Task } from "../types/task.types";
-import { NotificationsService } from "@/features/notifications/api/notifications.service";
 import type { NotificationType } from "@/features/notifications/types/notification.types";
 import { apiClient } from "@/lib/api-client";
-import type { NotificationType } from "@/features/notifications/types/notification.types";
 
 export const TaskNotificationService = {
   /**

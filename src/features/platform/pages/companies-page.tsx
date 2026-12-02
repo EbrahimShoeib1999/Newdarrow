@@ -121,7 +121,6 @@ export default function PlatformCompaniesPage() {
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Input
-              size="sm"
               aria-label={t("actions.search")}
               placeholder={t("actions.search")}
               value={search}
@@ -304,7 +303,7 @@ export default function PlatformCompaniesPage() {
             <div className="space-y-4 py-2">
               <div className="space-y-2">
                 <label className="text-sm font-medium text-foreground">{t("companies.newStatus")}</label>
-                <Select value={nextStatus} onValueChange={setNextStatus}>
+                <Select value={nextStatus} onValueChange={(v) => setNextStatus(v as CompanyStatus)}>
                   <SelectTrigger className="w-full">
                     <SelectValue placeholder={t("actions.select")} />
                   </SelectTrigger>

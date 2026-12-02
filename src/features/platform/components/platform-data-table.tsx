@@ -1,6 +1,5 @@
-import * as React from "react";
 import { cn } from "@/lib/utils";
-import { Table, TableBody, TableCell, TableHead, TableRow, TableCaption } from "@/components/ui/table";
+import { Table, TableBody, TableHead, TableRow, TableCaption } from "@/components/ui/table";
 
 export interface PlatformColumn<T> {
   key: string;

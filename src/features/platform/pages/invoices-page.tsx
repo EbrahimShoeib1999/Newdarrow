@@ -7,7 +7,7 @@ import { PlatformService, type PlatformInvoice } from "@/features/platform/api/p
 export default function PlatformInvoicesPage() {
   const { t } = useTranslation("platform");
   const [items, setItems] = useState<PlatformInvoice[]>([]);
-  const [total, setTotal] = useState(0);
+  const [, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const load = async () => {

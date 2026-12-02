@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { PeopleService } from "@/features/people/api/people.service";
 import type { Attendance } from "@/features/people/types/people.types";
 import { toast } from "sonner";
-import { auth, db } from "@/lib/firebase";
+import { db } from "@/lib/firebase";
 import {
   collection,
   query,
@@ -278,7 +278,7 @@ export const useAttendanceStore = create<AttendanceState>((set, get) => ({
     const key = `${companyId}:${userId}`;
     const currentAuthUser = useAuthStore.getState().user;
     if (
-      auth.currentUser?.uid !== userId ||
+      currentAuthUser?.id !== userId ||
       !currentAuthUser ||
       currentAuthUser.id !== userId ||
       currentAuthUser.companyId !== companyId ||
@@ -323,7 +323,7 @@ export const useAttendanceStore = create<AttendanceState>((set, get) => ({
       return (
         generation === syncGeneration &&
         activeSyncKey === key &&
-        auth.currentUser?.uid === userId &&
+        useAuthStore.getState().user?.id === userId &&
         activeUser?.id === userId &&
         activeUser.companyId === companyId &&
         !activeUser.profileMissing &&

@@ -1,24 +1,22 @@
 "use client";
 
-import * as React from "react";
-import { motion } from "framer-motion";
+import { motion, AnimatePresence } from "framer-motion";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 import { usePlatformTheme } from "../theme/PlatformThemeProvider";
-import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Separator } from "@/components/ui/separator";
-import { Sun, Moon, Bell, User, ChevronDown, Globe, Settings, LogOut, Shield, UserCog, LayoutDashboard } from "lucide-react";
+import { Bell, User, ChevronDown, Globe, Settings, LogOut, Shield, LayoutDashboard } from "lucide-react";
 
 interface PlatformHeaderProps {
   onMenuClick: () => void;
   isMobile: boolean;
 }
 
-export function PlatformHeader({ onMenuClick, isMobile }: PlatformHeaderProps) {
+export function PlatformHeader({ onMenuClick }: PlatformHeaderProps) {
   const { t } = useTranslation("platform");
-  const { isDark, toggleTheme, sidebarCollapsed, toggleSidebar } = usePlatformTheme();
+  const { isDark, toggleTheme } = usePlatformTheme();
 
   // Mock user data - in real app this would come from auth context
   const user = {

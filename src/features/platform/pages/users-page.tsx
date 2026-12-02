@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Card,
@@ -166,10 +166,12 @@ export default function PlatformUsersPage() {
                 setPage(1);
               }}
             >
-              <SelectItem key="ALL">{t("actions.all")}</SelectItem>
-              {ROLE_FILTERS.map((r) => (
-                <SelectItem key={r}>{ROLE_LABELS[r]?.en || r}</SelectItem>
-              ))}
+              {(["ALL", ...ROLE_FILTERS] as string[]).map((r) => {
+                const label = r === "ALL" ? t("actions.all") : ROLE_LABELS[r as UserRole]?.en || r;
+                return (
+                  <SelectItem key={r} textValue={label}>{label}</SelectItem>
+                );
+              })}
             </Select>
             <Select
               size="sm"

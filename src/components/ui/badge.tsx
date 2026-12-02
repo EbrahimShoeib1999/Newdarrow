@@ -7,6 +7,7 @@ export type BadgeVariant =
   | "success"
   | "warning"
   | "danger"
+  | "destructive"
   | "neutral"
   | "primary"
   | "outline";
@@ -26,6 +27,7 @@ function Badge({ className, variant = "default", dot = false, ...props }: BadgeP
         variant === "success" && "border-transparent bg-success/15 text-success",
         variant === "warning" && "border-transparent bg-warning/20 text-warning",
         variant === "danger" && "border-transparent bg-danger/15 text-danger",
+        variant === "destructive" && "border-transparent bg-danger/15 text-danger",
         variant === "neutral" &&
           "border-default-200 bg-default-100 text-default-600",
         variant === "primary" && "border-transparent bg-primary/10 text-primary",

@@ -15,7 +15,7 @@ import { Button } from "@/components/ui/button";
 
 export function PlatformLayout() {
   const { t } = useTranslation("platform");
-  const { isDark, toggleTheme, sidebarCollapsed, setSidebarCollapsed, toggleSidebar } = usePlatformTheme();
+  const { sidebarCollapsed, toggleSidebar } = usePlatformTheme();
   const { mobileSidebarOpen, setMobileSidebarOpen } = useLayoutStore();
   const location = useLocation();
 
@@ -35,6 +35,7 @@ export function PlatformLayout() {
 
   // Determine if we're on the dashboard
   const isDashboard = location.pathname === "/platform";
+  void isDashboard;
 
   return (
     <div className="min-h-screen bg-background font-sans antialiased">

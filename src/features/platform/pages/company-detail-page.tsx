@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { ArrowLeft, Building2, RefreshCw } from "lucide-react";
+import { ArrowLeft, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Skeleton } from "@/components/ui/skeleton";
-import { PlatformService, type CompanyDetail, type CompanyUsage, type CompanyOnboarding, type PlatformAuditEvent } from "@/features/platform/api/platform.service";
+import { PlatformService, type CompanyDetail, type CompanyUsage, type CompanyOnboarding, type PlatformAuditEntry } from "@/features/platform/api/platform.service";
 
 function StatusBadge({ status }: { status: string | null }) {
   if (!status) return <Badge variant="secondary">—</Badge>;
@@ -29,7 +29,7 @@ export default function PlatformCompanyDetailPage() {
   const [company, setCompany] = useState<CompanyDetail | null>(null);
   const [usage, setUsage] = useState<CompanyUsage | null>(null);
   const [onboarding, setOnboarding] = useState<CompanyOnboarding | null>(null);
-  const [audit, setAudit] = useState<PlatformAuditEvent[]>([]);
+  const [audit, setAudit] = useState<PlatformAuditEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -41,12 +41,12 @@ export default function PlatformCompanyDetailPage() {
         PlatformService.getCompany(companyId),
         PlatformService.getUsage(200).catch(() => [] as CompanyUsage[]),
         PlatformService.getOnboarding(200).catch(() => [] as CompanyOnboarding[]),
-        PlatformService.listAudit({ limit: 100 }).catch(() => ({ items: [] as PlatformAuditEvent[] })),
+        PlatformService.listAudit({ limit: 100 }).catch(() => ({ items: [] as PlatformAuditEntry[] })),
       ]);
       setCompany(c);
       setUsage((u as CompanyUsage[]).find((x) => x.companyId === companyId) ?? null);
       setOnboarding((o as CompanyOnboarding[]).find((x) => x.companyId === companyId) ?? null);
-      setAudit((a.items as PlatformAuditEvent[]).filter((e) => e.target === companyId || (e.details ? JSON.stringify(e.details).includes(companyId) : false)));
+      setAudit((a.items as PlatformAuditEntry[]).filter((e) => e.targetId === companyId || (e.details ? JSON.stringify(e.details).includes(companyId) : false)));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -316,7 +316,7 @@ export default function PlatformCompanyDetailPage() {
                   {audit.slice(0, 50).map((e) => (
                     <li key={e.id} className="flex items-center justify-between gap-3 p-3 text-xs">
                       <span className="font-semibold">{e.action}</span>
-                      <span className="text-default-500">{new Date(e.createdAt).toLocaleString()}</span>
+                      <span className="text-default-500">{new Date(e.timestamp).toLocaleString()}</span>
                     </li>
                   ))}
                 </ul>
